@@ -1,6 +1,6 @@
 # РОЗДІЛ 2. ПРОЄКТУВАННЯ АРХІТЕКТУРИ СИСТЕМИ
 
-Архітектуру змодельовано за методологією C4 Model (рівні Context, Container, Component) у форматі Diagrams-as-Code (Mermaid.js). Кожен елемент схем трасується до вимог специфікації [srs.md](srs.md); ключові технологічні рішення обґрунтовано в [adr/](adr/).
+Архітектуру змодельовано за методологією C4 Model (рівні Context, Container, Component) у форматі Diagrams-as-Code (Mermaid.js, flowchart з ELK-розкладкою та нотацією C4). Кожен елемент схем трасується до вимог специфікації [srs.md](srs.md); ключові технологічні рішення обґрунтовано в [adr/](adr/).
 
 ---
 
@@ -10,27 +10,42 @@
 ### 2.1.1 Рівень 1. System Context
 
 ```mermaid
-C4Context
-    title ProvaTrace – System Context (C4 Level 1)
+---
+title: ProvaTrace – System Context (C4 Level 1)
+config:
+  layout: elk
+  elk:
+    layeringStrategy: LONGEST_PATH_SOURCE
+  flowchart:
+    curve: linear
+    wrappingWidth: 320
+---
+flowchart TB
+    owner["<b>Власник системи-інтегратора</b><br/>[Person]<br/><br/>Керує API-ключами, конфігураціями<br/>моделей і політикою seed-пар"]
+    verifier["<b>Перевіряючий</b><br/>[Person]<br/><br/>Учасник або аудитор; перевіряє<br/>результати без автентифікації"]
+    admin["<b>Адміністратор ProvaTrace</b><br/>[Person]<br/><br/>Онбординг, сертифікація<br/>та відкликання ключів"]
 
-    Person(owner, "Власник системи-інтегратора", "Керує API-ключами, конфігураціями моделей і політикою seed-пар")
-    Person(verifier, "Перевіряючий", "Учасник або аудитор; перевіряє результати без автентифікації")
-    Person(admin, "Адміністратор ProvaTrace", "Онбординг, сертифікація та відкликання ключів")
+    integrator["<b>Бекенд системи-інтегратора</b><br/>[Software System]<br/><br/>Ініціює generate / roll / reveal<br/>і показує результати учасникам"]
+    cdn["<b>CDN (Cloudflare)</b><br/>[Software System]<br/><br/>Кешування публічного реєстру<br/>та статичних застосунків"]
+    pt["<b>ProvaTrace</b><br/>[Software System]<br/><br/>Генерація випадкових результатів<br/>із криптографічним доказом<br/>і публічна верифікація"]
+    idp["<b>Identity Provider</b><br/>[Software System]<br/><br/>OIDC-провайдер облікових<br/>записів власників"]
 
-    System_Ext(integrator, "Бекенд системи-інтегратора", "Ініціює generate / roll / reveal і показує результати учасникам")
-    System(pt, "ProvaTrace", "Генерація випадкових результатів із криптографічним доказом і публічна верифікація")
-    System_Ext(idp, "Identity Provider", "OIDC-провайдер облікових записів власників")
-    System_Ext(cdn, "CDN (Cloudflare)", "Кешування публічного реєстру та статичних застосунків")
+    integrator -- "generate / roll / reveal,<br/>реєстрація конфігурацій<br/><i>[REST / HTTPS, API key]</i>" --> pt
+    owner -- "Вхід<br/><i>[OIDC Authorization Code + PKCE / HTTPS]</i>" --> idp
+    owner -- "Керування ключами та моделями<br/><i>[REST / HTTPS, Bearer JWT]</i>" --> pt
+    pt -- "Отримання JWKS<br/>для перевірки JWT<br/><i>[HTTPS]</i>" --> idp
+    verifier -- "Сторінка верифікації,<br/>читання реєстру<br/><i>[HTTPS]</i>" --> cdn
+    cdn -- "Запити при відсутності в кеші<br/><i>[REST / HTTPS]</i>" --> pt
+    admin -- "Онбординг і сертифікація<br/><i>[HTTPS, mTLS]</i>" --> pt
 
-    Rel(integrator, pt, "generate / roll / reveal, реєстрація конфігурацій", "REST / HTTPS, API key")
-    Rel(owner, idp, "Вхід", "OIDC Authorization Code + PKCE / HTTPS")
-    Rel(owner, pt, "Керування ключами та моделями", "REST / HTTPS, Bearer JWT")
-    Rel(pt, idp, "Отримання JWKS для перевірки JWT", "HTTPS")
-    Rel(verifier, cdn, "Сторінка верифікації, читання реєстру", "HTTPS")
-    Rel(cdn, pt, "Запити при відсутності в кеші", "REST / HTTPS")
-    Rel(admin, pt, "Онбординг і сертифікація", "HTTPS, mTLS")
+    owner ~~~ integrator
 
-    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
+    class owner,verifier,admin person
+    class pt system
+    class integrator,cdn,idp external
 ```
 
 **Опис елементів**
@@ -49,51 +64,65 @@ C4Context
 ### 2.1.2 Рівень 2. Container Diagram
 
 ```mermaid
-C4Container
-    title ProvaTrace – Container Diagram (C4 Level 2)
+---
+title: ProvaTrace – Container Diagram (C4 Level 2)
+config:
+  layout: elk
+  elk:
+    layeringStrategy: LONGEST_PATH_SOURCE
+  flowchart:
+    curve: linear
+    wrappingWidth: 320
+---
+flowchart TB
+    owner["<b>Власник системи-інтегратора</b><br/>[Person]"]
+    verifier["<b>Перевіряючий</b><br/>[Person]"]
+    admin["<b>Адміністратор ProvaTrace</b><br/>[Person]"]
+    integrator["<b>Бекенд системи-інтегратора</b><br/>[Software System]"]
+    cdn["<b>CDN</b><br/>[Software System: Cloudflare]"]
+    idp["<b>Identity Provider</b><br/>[Software System: OIDC]"]
 
-    Person(owner, "Власник системи-інтегратора")
-    Person(verifier, "Перевіряючий")
-    Person(admin, "Адміністратор ProvaTrace")
-    System_Ext(integrator, "Бекенд системи-інтегратора")
-    System_Ext(idp, "Identity Provider", "OIDC")
-    System_Ext(cdn, "CDN", "Cloudflare")
+    subgraph pt["ProvaTrace [Software System]"]
+        verifierApp["<b>Verifier Web App</b><br/>[Container: TypeScript SPA]<br/><br/>Виконує ланцюжок перевірок у браузері<br/>з вбудованим root public key"]
+        console["<b>Owner Console</b><br/>[Container: TypeScript SPA]<br/><br/>Кабінет власника<br/>системи-інтегратора"]
+        gateway["<b>API Gateway</b><br/>[Container: nginx]<br/><br/>TLS 1.3 termination, rate limiting за IP,<br/>proxy_cache, маршрутизація"]
+        core["<b>Core API</b><br/>[Container: Node.js, NestJS]<br/><br/>generate / roll / reveal, конфігурації<br/>моделей, реєстр, /verify"]
+        onb["<b>Onboarding Service</b><br/>[Container: Node.js, NestJS]<br/><br/>Генерація, сертифікація та<br/>відкликання ключів підпису"]
+        pg[("<b>PostgreSQL Primary</b><br/>[Container: PostgreSQL 16]<br/><br/>Seed-пари, операції, конфігурації<br/>моделей, сертифікати")]
+        pgr[("<b>PostgreSQL Replica</b><br/>[Container: PostgreSQL 16]<br/><br/>Читання реєстру,<br/>резерв для failover")]
+        redis[("<b>Redis</b><br/>[Container: Redis 7]<br/><br/>Лічильники rate limiting<br/>на API-ключ")]
+        vault["<b>Vault</b><br/>[Container: HashiCorp Vault, Transit, Raft]<br/><br/>Ключі Ed25519 і AES-256-GCM;<br/>sign / encrypt / decrypt"]
+        obs["<b>Observability Stack</b><br/>[Container: Prometheus, Grafana, Jaeger]<br/><br/>Метрики, трасування, тривоги"]
+    end
 
-    Container_Boundary(pt, "ProvaTrace") {
-        Container(verifierApp, "Verifier Web App", "TypeScript SPA", "Виконує ланцюжок перевірок у браузері з вбудованим root public key")
-        Container(console, "Owner Console", "TypeScript SPA", "Кабінет власника системи-інтегратора")
-        Container(gateway, "API Gateway", "nginx", "TLS 1.3 termination, rate limiting за IP, proxy_cache, маршрутизація")
-        Container(core, "Core API", "Node.js, NestJS", "generate / roll / reveal, конфігурації моделей, реєстр, /verify")
-        Container(onb, "Onboarding Service", "Node.js, NestJS", "Генерація, сертифікація та відкликання ключів підпису")
-        ContainerDb(pg, "PostgreSQL Primary", "PostgreSQL 16", "Seed-пари, операції, конфігурації моделей, сертифікати")
-        ContainerDb(pgr, "PostgreSQL Replica", "PostgreSQL 16", "Читання реєстру, резерв для failover")
-        ContainerDb(redis, "Redis", "Redis 7", "Лічильники rate limiting на API-ключ")
-        Container(vault, "Vault", "HashiCorp Vault, Transit, Raft", "Ключі Ed25519 і AES-256-GCM; sign / encrypt / decrypt")
-        Container(obs, "Observability Stack", "Prometheus, Grafana, Jaeger", "Метрики, трасування, тривоги")
-    }
+    integrator -- "API-виклики<br/><i>[REST / HTTPS (TLS 1.3), API key]</i>" --> gateway
+    verifier -- "Завантаження SPA і даних<br/><i>[HTTPS]</i>" --> cdn
+    cdn <-- "Статичні файли SPA <i>[HTTPS]</i>;<br/>читання реєстру <i>[REST / HTTPS, JSON]</i>" --> verifierApp
+    cdn -- "Запити при відсутності в кеші<br/><i>[REST / HTTPS]</i>" --> gateway
+    owner -- "Робота в кабінеті<br/><i>[HTTPS]</i>" --> console
+    console -- "Вхід<br/><i>[OIDC Authorization Code + PKCE / HTTPS]</i>" --> idp
+    console -- "Керування ключами та моделями<br/><i>[REST / HTTPS, Bearer JWT]</i>" --> gateway
+    admin -- "Онбординг<br/><i>[HTTPS, mTLS]</i>" --> onb
+    gateway -- "Проксіювання запитів<br/><i>[REST / HTTP, внутрішня мережа]</i>" --> core
+    core -- "JWKS<br/><i>[HTTPS]</i>" --> idp
+    core -- "Транзакції, SELECT … FOR UPDATE<br/><i>[SQL / TCP 5432, TLS]</i>" --> pg
+    core -- "Читання реєстру<br/><i>[SQL / TCP 5432, TLS]</i>" --> pgr
+    pg -- "Потокова реплікація<br/><i>[PostgreSQL streaming replication / TCP]</i>" --> pgr
+    core -- "INCR / EXPIRE лічильників<br/><i>[RESP / TCP 6379]</i>" --> redis
+    core -- "sign, encrypt, decrypt<br/><i>[REST / HTTPS (TLS 1.3), AppRole]</i>" --> vault
+    onb -- "Створення ключів, підпис root-ключем<br/><i>[REST / HTTPS (TLS 1.3), AppRole]</i>" --> vault
+    onb -- "Запис CertifiedKey<br/><i>[SQL / TCP 5432, TLS]</i>" --> pg
+    obs -- "Збір метрик<br/><i>[Prometheus scrape / HTTP /metrics]</i>" --> core
+    core -- "Трасування<br/><i>[OTLP / gRPC]</i>" --> obs
 
-    Rel(integrator, gateway, "API-виклики", "REST / HTTPS (TLS 1.3), API key")
-    Rel(verifier, cdn, "Завантаження SPA і даних", "HTTPS")
-    Rel(cdn, verifierApp, "Статичні файли SPA", "HTTPS")
-    Rel(verifierApp, cdn, "Читання реєстру", "REST / HTTPS, JSON")
-    Rel(cdn, gateway, "Запити при відсутності в кеші", "REST / HTTPS")
-    Rel(owner, console, "Робота в кабінеті", "HTTPS")
-    Rel(console, idp, "Вхід", "OIDC Authorization Code + PKCE / HTTPS")
-    Rel(console, gateway, "Керування ключами та моделями", "REST / HTTPS, Bearer JWT")
-    Rel(admin, onb, "Онбординг", "HTTPS, mTLS")
-    Rel(gateway, core, "Проксіювання запитів", "REST / HTTP, внутрішня мережа")
-    Rel(core, idp, "JWKS", "HTTPS")
-    Rel(core, pg, "Транзакції, SELECT … FOR UPDATE", "SQL / TCP 5432, TLS")
-    Rel(core, pgr, "Читання реєстру", "SQL / TCP 5432, TLS")
-    Rel(pg, pgr, "Потокова реплікація", "PostgreSQL streaming replication / TCP")
-    Rel(core, redis, "INCR / EXPIRE лічильників", "RESP / TCP 6379")
-    Rel(core, vault, "sign, encrypt, decrypt", "REST / HTTPS (TLS 1.3), AppRole")
-    Rel(onb, vault, "Створення ключів, підпис root-ключем", "REST / HTTPS (TLS 1.3), AppRole")
-    Rel(onb, pg, "Запис CertifiedKey", "SQL / TCP 5432, TLS")
-    Rel(obs, core, "Збір метрик", "Prometheus scrape / HTTP /metrics")
-    Rel(core, obs, "Трасування", "OTLP / gRPC")
-
-    UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
+    classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+    classDef boundary fill:none,stroke:#8a8a8a,stroke-dasharray:6 4
+    class owner,verifier,admin person
+    class integrator,cdn,idp external
+    class verifierApp,console,gateway,core,onb,pg,pgr,redis,vault,obs container
+    class pt boundary
 ```
 
 **Опис контейнерів**
@@ -124,89 +153,105 @@ C4Container
 Для декомпозиції обрано контейнер **Core API**: він виконує всі криптографічні обчислення на критичному шляху, транзакційну обробку операцій і ланцюжок верифікації.
 
 ```mermaid
-C4Component
-    title Core API (NestJS) – Component Diagram (C4 Level 3)
+---
+title: Core API (NestJS) – Component Diagram (C4 Level 3)
+config:
+  layout: elk
+  elk:
+    layeringStrategy: LONGEST_PATH_SOURCE
+  flowchart:
+    curve: linear
+    wrappingWidth: 320
+---
+flowchart TB
+    gateway["<b>API Gateway</b><br/>[Container: nginx]"]
 
-    Container(gateway, "API Gateway", "nginx")
-    ContainerDb(pg, "PostgreSQL Primary", "PostgreSQL 16")
-    ContainerDb(pgr, "PostgreSQL Replica", "PostgreSQL 16")
-    ContainerDb(redis, "Redis", "Redis 7")
-    Container(vault, "Vault", "HashiCorp Vault Transit")
-    System_Ext(idp, "Identity Provider", "OIDC")
+    subgraph core["Core API [Container: Node.js, NestJS]"]
+        pipeline["<b>Request Pipeline</b><br/>[Component: NestJS Middleware, Interceptors]<br/><br/>Correlation ID, структуроване логування,<br/>метрики RED, OpenTelemetry spans"]
+        apiKeyGuard["<b>ApiKeyGuard</b><br/>[Component: NestJS Guard]<br/><br/>Перевірка API-ключа,<br/>визначення platformId"]
+        jwtGuard["<b>JwtAuthGuard, RolesGuard</b><br/>[Component: NestJS Guard]<br/><br/>Перевірка JWT за JWKS,<br/>RBAC для кабінету"]
+        throttler["<b>ThrottlerGuard</b><br/>[Component: NestJS Guard, Redis storage]<br/><br/>Ліміт запитів на API-ключ"]
+        validation["<b>ValidationPipe</b><br/>[Component: class-validator DTO]<br/><br/>Валідація тіла запиту<br/>і формату client_seed"]
+        errors["<b>GlobalExceptionFilter</b><br/>[Component: NestJS ExceptionFilter]<br/><br/>Перетворення доменних<br/>помилок на HTTP-коди"]
 
-    Container_Boundary(core, "Core API") {
-        Component(pipeline, "Request Pipeline", "NestJS Middleware, Interceptors", "Correlation ID, структуроване логування, метрики RED, OpenTelemetry spans")
-        Component(apiKeyGuard, "ApiKeyGuard", "NestJS Guard", "Перевірка API-ключа, визначення platformId")
-        Component(jwtGuard, "JwtAuthGuard, RolesGuard", "NestJS Guard", "Перевірка JWT за JWKS, RBAC для кабінету")
-        Component(throttler, "ThrottlerGuard", "NestJS Guard, Redis storage", "Ліміт запитів на API-ключ")
-        Component(validation, "ValidationPipe", "class-validator DTO", "Валідація тіла запиту і формату client_seed")
-        Component(errors, "GlobalExceptionFilter", "NestJS ExceptionFilter", "Перетворення доменних помилок на HTTP-коди")
+        seedCtl["<b>SeedPairController</b><br/>[Component: REST controller]<br/><br/>POST /generate, POST /reveal"]
+        rollCtl["<b>RollController</b><br/>[Component: REST controller]<br/><br/>POST /roll"]
+        modelCtl["<b>ModelConfigController</b><br/>[Component: REST controller]<br/><br/>POST /models"]
+        registryCtl["<b>RegistryController</b><br/>[Component: REST controller]<br/><br/>GET /plays, /seed-pairs,<br/>/models, /keys"]
+        verifyCtl["<b>VerifyController</b><br/>[Component: REST controller]<br/><br/>GET /verify"]
 
-        Component(seedCtl, "SeedPairController", "REST controller", "POST /generate, POST /reveal")
-        Component(rollCtl, "RollController", "REST controller", "POST /roll")
-        Component(modelCtl, "ModelConfigController", "REST controller", "POST /models")
-        Component(registryCtl, "RegistryController", "REST controller", "GET /plays, /seed-pairs, /models, /keys")
-        Component(verifyCtl, "VerifyController", "REST controller", "GET /verify")
+        seedSvc["<b>SeedPairService</b><br/>[Component: Application service]<br/><br/>Створення та розкриття seed-пар"]
+        rollSvc["<b>RollService</b><br/>[Component: Application service]<br/><br/>Оркестрація транзакції roll"]
+        modelSvc["<b>ModelConfigService</b><br/>[Component: Application service]<br/><br/>Валідація, комітмент,<br/>версіонування моделей"]
+        registrySvc["<b>RegistryQueryService</b><br/>[Component: Application service]<br/><br/>Читання публічного реєстру"]
+        verifySvc["<b>VerificationService</b><br/>[Component: Application service]<br/><br/>Ланцюжок дев'яти перевірок"]
 
-        Component(seedSvc, "SeedPairService", "Application service", "Створення та розкриття seed-пар")
-        Component(rollSvc, "RollService", "Application service", "Оркестрація транзакції roll")
-        Component(modelSvc, "ModelConfigService", "Application service", "Валідація, комітмент, версіонування моделей")
-        Component(registrySvc, "RegistryQueryService", "Application service", "Читання публічного реєстру")
-        Component(verifySvc, "VerificationService", "Application service", "Ланцюжок дев'яти перевірок")
+        engine["<b>FairnessEngine</b><br/>[Component: Domain service]<br/><br/>HMAC-SHA256 і rejection sampling"]
+        adapters["<b>AdapterRegistry</b><br/>[Component: Domain, Strategy pattern]<br/><br/>Адаптери моделей:<br/>Case, Dice, Coinflip, Roulette"]
+        canon["<b>Canonicalizer</b><br/>[Component: Domain, RFC 8785]<br/><br/>Канонізація та SHA-256 payload"]
+        ports["<b>Ports</b><br/>[Component: TypeScript interfaces]<br/><br/>SigningPort, SeedCipherPort, UnitOfWork,<br/>Repository-інтерфейси"]
 
-        Component(engine, "FairnessEngine", "Domain service", "HMAC-SHA256 і rejection sampling")
-        Component(adapters, "AdapterRegistry", "Domain, Strategy pattern", "Адаптери моделей: Case, Dice, Coinflip, Roulette")
-        Component(canon, "Canonicalizer", "Domain, RFC 8785", "Канонізація та SHA-256 payload")
-        Component(ports, "Ports", "TypeScript interfaces", "SigningPort, SeedCipherPort, UnitOfWork, Repository-інтерфейси")
+        vaultAdapter["<b>VaultTransitAdapter</b><br/>[Component: node-vault]<br/><br/>Реалізує SigningPort і SeedCipherPort,<br/>таймаут 2 с"]
+        pgAdapter["<b>PostgresUnitOfWork, Repositories</b><br/>[Component: TypeORM QueryRunner]<br/><br/>Транзакції, SELECT … FOR UPDATE"]
+        readAdapter["<b>RegistryReadRepository</b><br/>[Component: TypeORM]<br/><br/>Запити лише на читання до репліки"]
+    end
 
-        Component(vaultAdapter, "VaultTransitAdapter", "node-vault", "Реалізує SigningPort і SeedCipherPort, таймаут 2 с")
-        Component(pgAdapter, "PostgresUnitOfWork, Repositories", "TypeORM QueryRunner", "Транзакції, SELECT … FOR UPDATE")
-        Component(readAdapter, "RegistryReadRepository", "TypeORM", "Запити лише на читання до репліки")
-    }
+    idp["<b>Identity Provider</b><br/>[Software System: OIDC]"]
+    redis[("<b>Redis</b><br/>[Container: Redis 7]")]
+    vault["<b>Vault</b><br/>[Container: HashiCorp Vault Transit]"]
+    pg[("<b>PostgreSQL Primary</b><br/>[Container: PostgreSQL 16]")]
+    pgr[("<b>PostgreSQL Replica</b><br/>[Container: PostgreSQL 16]")]
 
-    Rel(gateway, pipeline, "HTTP-запит", "REST / HTTP")
-    Rel(pipeline, apiKeyGuard, "Маршрути інтегратора", "NestJS lifecycle")
-    Rel(pipeline, jwtGuard, "Маршрути кабінету", "NestJS lifecycle")
-    Rel(pipeline, registryCtl, "Публічні маршрути", "NestJS lifecycle")
-    Rel(pipeline, verifyCtl, "Публічні маршрути", "NestJS lifecycle")
-    Rel(apiKeyGuard, throttler, "Наступний guard", "NestJS lifecycle")
-    Rel(throttler, redis, "INCR / EXPIRE", "RESP / TCP")
-    Rel(jwtGuard, idp, "JWKS", "HTTPS")
-    Rel(throttler, validation, "Запит до DTO", "NestJS lifecycle")
-    Rel(jwtGuard, validation, "Запит до DTO", "NestJS lifecycle")
-    Rel(validation, rollCtl, "Валідований DTO", "Method call")
-    Rel(validation, seedCtl, "Валідований DTO", "Method call")
-    Rel(validation, modelCtl, "Валідований DTO", "Method call")
+    gateway -- "HTTP-запит<br/><i>[REST / HTTP]</i>" --> pipeline
+    pipeline -- "Маршрути інтегратора<br/><i>[NestJS lifecycle]</i>" --> apiKeyGuard
+    pipeline -- "Маршрути кабінету<br/><i>[NestJS lifecycle]</i>" --> jwtGuard
+    pipeline -- "Публічні маршрути<br/><i>[NestJS lifecycle]</i>" --> registryCtl
+    pipeline -- "Публічні маршрути<br/><i>[NestJS lifecycle]</i>" --> verifyCtl
+    apiKeyGuard -- "Наступний guard<br/><i>[NestJS lifecycle]</i>" --> throttler
+    throttler -- "INCR / EXPIRE<br/><i>[RESP / TCP]</i>" --> redis
+    jwtGuard -- "JWKS<br/><i>[HTTPS]</i>" --> idp
+    throttler -- "Запит до DTO<br/><i>[NestJS lifecycle]</i>" --> validation
+    jwtGuard -- "Запит до DTO<br/><i>[NestJS lifecycle]</i>" --> validation
+    validation -- "Валідований DTO<br/><i>[Method call]</i>" --> rollCtl
+    validation -- "Валідований DTO<br/><i>[Method call]</i>" --> seedCtl
+    validation -- "Валідований DTO<br/><i>[Method call]</i>" --> modelCtl
 
-    Rel(rollCtl, rollSvc, "Виклик use case", "DI, constructor injection")
-    Rel(seedCtl, seedSvc, "Виклик use case", "DI, constructor injection")
-    Rel(modelCtl, modelSvc, "Виклик use case", "DI, constructor injection")
-    Rel(registryCtl, registrySvc, "Виклик use case", "DI, constructor injection")
-    Rel(verifyCtl, verifySvc, "Виклик use case", "DI, constructor injection")
-    Rel(rollCtl, errors, "Доменні винятки", "NestJS exception layer")
+    rollCtl -- "Виклик use case<br/><i>[DI, constructor injection]</i>" --> rollSvc
+    seedCtl -- "Виклик use case<br/><i>[DI, constructor injection]</i>" --> seedSvc
+    modelCtl -- "Виклик use case<br/><i>[DI, constructor injection]</i>" --> modelSvc
+    registryCtl -- "Виклик use case<br/><i>[DI, constructor injection]</i>" --> registrySvc
+    verifyCtl -- "Виклик use case<br/><i>[DI, constructor injection]</i>" --> verifySvc
+    rollCtl -- "Доменні винятки<br/><i>[NestJS exception layer]</i>" --> errors
 
-    Rel(rollSvc, engine, "Обчислення числа", "Method call")
-    Rel(rollSvc, adapters, "Інтерпретація числа", "Strategy")
-    Rel(rollSvc, canon, "Хеш payload", "Method call")
-    Rel(rollSvc, ports, "Транзакція, підпис, розшифрування", "Interface call, DIP")
-    Rel(seedSvc, ports, "Транзакція, шифрування, підпис", "Interface call, DIP")
-    Rel(modelSvc, adapters, "Валідація конфігурації", "Strategy")
-    Rel(modelSvc, canon, "Хеш конфігурації", "Method call")
-    Rel(modelSvc, ports, "Збереження, підпис", "Interface call, DIP")
-    Rel(registrySvc, ports, "Читання реєстру", "Interface call, DIP")
-    Rel(verifySvc, engine, "Перерахунок результату", "Method call")
-    Rel(verifySvc, adapters, "Перевірка відображення", "Strategy")
-    Rel(verifySvc, canon, "Перевірка хешів", "Method call")
-    Rel(verifySvc, ports, "Читання даних", "Interface call, DIP")
+    rollSvc -- "Обчислення числа<br/><i>[Method call]</i>" --> engine
+    rollSvc -- "Інтерпретація числа<br/><i>[Strategy]</i>" --> adapters
+    rollSvc -- "Хеш payload<br/><i>[Method call]</i>" --> canon
+    rollSvc -- "Транзакція, підпис, розшифрування<br/><i>[Interface call, DIP]</i>" --> ports
+    seedSvc -- "Транзакція, шифрування, підпис<br/><i>[Interface call, DIP]</i>" --> ports
+    modelSvc -- "Валідація конфігурації<br/><i>[Strategy]</i>" --> adapters
+    modelSvc -- "Хеш конфігурації<br/><i>[Method call]</i>" --> canon
+    modelSvc -- "Збереження, підпис<br/><i>[Interface call, DIP]</i>" --> ports
+    registrySvc -- "Читання реєстру<br/><i>[Interface call, DIP]</i>" --> ports
+    verifySvc -- "Перерахунок результату<br/><i>[Method call]</i>" --> engine
+    verifySvc -- "Перевірка відображення<br/><i>[Strategy]</i>" --> adapters
+    verifySvc -- "Перевірка хешів<br/><i>[Method call]</i>" --> canon
+    verifySvc -- "Читання даних<br/><i>[Interface call, DIP]</i>" --> ports
 
-    Rel(vaultAdapter, ports, "implements", "Dependency Inversion")
-    Rel(pgAdapter, ports, "implements", "Dependency Inversion")
-    Rel(readAdapter, ports, "implements", "Dependency Inversion")
-    Rel(vaultAdapter, vault, "sign, encrypt, decrypt", "REST / HTTPS, AppRole")
-    Rel(pgAdapter, pg, "Транзакції", "SQL / TCP 5432")
-    Rel(readAdapter, pgr, "SELECT", "SQL / TCP 5432")
+    vaultAdapter -. "implements<br/><i>[Dependency Inversion]</i>" .-> ports
+    pgAdapter -. "implements<br/><i>[Dependency Inversion]</i>" .-> ports
+    readAdapter -. "implements<br/><i>[Dependency Inversion]</i>" .-> ports
+    vaultAdapter -- "sign, encrypt, decrypt<br/><i>[REST / HTTPS, AppRole]</i>" --> vault
+    pgAdapter -- "Транзакції<br/><i>[SQL / TCP 5432]</i>" --> pg
+    readAdapter -- "SELECT<br/><i>[SQL / TCP 5432]</i>" --> pgr
 
-    UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
+    classDef component fill:#85bbf0,stroke:#5d82a8,color:#000000
+    classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+    classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
+    classDef boundary fill:none,stroke:#8a8a8a,stroke-dasharray:6 4
+    class pipeline,apiKeyGuard,jwtGuard,throttler,validation,errors,seedCtl,rollCtl,modelCtl,registryCtl,verifyCtl,seedSvc,rollSvc,modelSvc,registrySvc,verifySvc,engine,adapters,canon,ports,vaultAdapter,pgAdapter,readAdapter component
+    class gateway,redis,vault,pg,pgr container
+    class idp external
+    class core boundary
 ```
 
 **Шари та залежності.** Схема відповідає принципам Clean Architecture: залежності спрямовані всередину, від вхідного шару до доменного ядра.
