@@ -1,0 +1,9 @@
+{
+  "name": "test-vectors",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/test-vectors/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:lib", "platform:any"],
+  "// targets": "to see all targets run: nx show project test-vectors --web",
+  "targets": {}
+}

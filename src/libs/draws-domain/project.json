@@ -1,0 +1,9 @@
+{
+  "name": "draws-domain",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/draws-domain/src",
+  "projectType": "library",
+  "tags": ["scope:draws", "type:lib", "platform:any"],
+  "// targets": "to see all targets run: nx show project draws-domain --web",
+  "targets": {}
+}
