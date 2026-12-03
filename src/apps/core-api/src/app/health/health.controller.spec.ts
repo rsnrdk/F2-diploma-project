@@ -27,6 +27,7 @@ describe('Health endpoints', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(response.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
       await expect(response.json()).resolves.toMatchObject({ status: 'ok' });
     },
   );

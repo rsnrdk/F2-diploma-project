@@ -1,0 +1,11 @@
+{
+  "name": "logging",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/logging/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:lib", "platform:node"],
+  "// targets": "to see all targets run: nx show project logging --web",
+  "targets": {
+    "typecheck": {}
+  }
+}

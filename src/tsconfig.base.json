@@ -24,7 +24,8 @@
       "@provatrace/core-contracts": ["./libs/core-contracts/src/index.ts"],
       "@provatrace/sdk": ["./libs/sdk/src/index.ts"],
       "@provatrace/test-vectors": ["./libs/test-vectors/src/index.ts"],
-      "@provatrace/draws-domain": ["./libs/draws-domain/src/index.ts"]
+      "@provatrace/draws-domain": ["./libs/draws-domain/src/index.ts"],
+      "@provatrace/logging": ["./libs/logging/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

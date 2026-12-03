@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Logger as NestjsPinoLogger } from 'nestjs-pino';
 import { AppModule } from './app/app.module';
 
 // Порт за замовчуванням (контракт портів: core-api 3000, onboarding-service 3001,
@@ -7,7 +8,11 @@ import { AppModule } from './app/app.module';
 const DEFAULT_PORT = 3100;
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // bufferLogs: стартові повідомлення Nest чекають, поки підключиться pino,
+  // і теж виходять у JSON, а не в стандартному форматі Nest
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  // Увесь Nest (і Logger з @nestjs/common) тепер пише через pino
+  app.useLogger(app.get(NestjsPinoLogger));
 
   // Коректна зупинка: на SIGTERM (docker stop, деплой) Nest перестає приймати
   // запити й викликає onModuleDestroy / onApplicationShutdown у модулях -
