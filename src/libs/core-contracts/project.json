@@ -1,0 +1,11 @@
+{
+  "name": "core-contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/core-contracts/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:lib", "platform:any"],
+  "// targets": "to see all targets run: nx show project core-contracts --web",
+  "targets": {
+    "typecheck": {}
+  }
+}

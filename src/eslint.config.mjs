@@ -1,0 +1,92 @@
+import nx from '@nx/eslint-plugin';
+
+const eslintConfig = [
+  ...nx.configs['flat/base'],
+  ...nx.configs['flat/typescript'],
+  ...nx.configs['flat/javascript'],
+  {
+    ignores: ['**/dist', '**/out-tsc', 'jest.config.ts'],
+  },
+  {
+    files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          enforceBuildableLibDependency: true,
+          allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
+          depConstraints: [
+            {
+              sourceTag: 'scope:core',
+              onlyDependOnLibsWithTags: ['scope:core', 'scope:shared'],
+            },
+            {
+              sourceTag: 'scope:draws',
+              onlyDependOnLibsWithTags: ['scope:draws', 'scope:shared'],
+            },
+            {
+              sourceTag: 'scope:shared',
+              onlyDependOnLibsWithTags: ['scope:shared'],
+            },
+            {
+              sourceTag: 'platform:node',
+              onlyDependOnLibsWithTags: ['platform:node', 'platform:any'],
+            },
+            {
+              sourceTag: 'platform:browser',
+              onlyDependOnLibsWithTags: ['platform:browser', 'platform:any'],
+            },
+            {
+              sourceTag: 'platform:any',
+              onlyDependOnLibsWithTags: ['platform:any'],
+              allowedExternalImports: ['@noble/*', 'canonicalize'],
+            },
+            {
+              sourceTag: 'type:lib',
+              onlyDependOnLibsWithTags: ['type:lib'],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // Типізований лінтинг: правила, яким потрібні типи TypeScript.
+  // Окремий блок, бо він має діяти ЛИШЕ на .ts-файли: JS-конфіги
+  // (webpack.config.js, eslint.config.mjs) не входять у жоден tsconfig.
+  {
+    files: ['**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        // Для кожного файлу ESLint сам знаходить його tsconfig і бере звідти типи
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      // Promise без await / .catch() - помилка загубиться, дія може не завершитись
+      '@typescript-eslint/no-floating-promises': 'error',
+      // Promise там, де очікується звичайне значення (напр. if (somePromise))
+      '@typescript-eslint/no-misused-promises': 'error',
+      // await на значенні, яке не є Promise
+      '@typescript-eslint/await-thenable': 'error',
+      // switch по union-типу має обробити всі варіанти (статуси, типи адаптерів)
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
+    },
+  },
+  {
+    files: [
+      '**/*.ts',
+      '**/*.tsx',
+      '**/*.cts',
+      '**/*.mts',
+      '**/*.js',
+      '**/*.jsx',
+      '**/*.cjs',
+      '**/*.mjs',
+    ],
+    // Override or add rules here
+    rules: {},
+  },
+];
+
+export default eslintConfig;

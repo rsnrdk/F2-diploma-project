@@ -1,0 +1,68 @@
+# CI для монорепозиторію ProvaTrace.
+# Файл лежить у КОРЕНІ репозиторію: GitHub бачить workflow лише в /.github/workflows/.
+name: CI
+
+on:
+  # Кожен pull request і кожен push у main
+  pull_request:
+  push:
+    branches: [main]
+
+# Новий push у ту саму гілку скасовує попередній, ще не завершений запуск
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# GITHUB_TOKEN може лише читати код - більше цьому workflow нічого не треба
+permissions:
+  contents: read
+
+jobs:
+  # 1. Пошук секретів (паролі, токени, ключі) в усій історії git
+  secrets:
+    name: Secrets scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # уся історія: секрет міг потрапити в старий коміт
+          persist-credentials: false # токен GitHub не лишається в .git/config
+
+      - name: Run gitleaks
+        # Офіційний образ gitleaks, версія зафіксована.
+        # --redact: у логах (вони публічні!) замість секрету буде REDACTED
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
+            git /repo --redact --verbose
+
+  # 2. Якість коду: формат, лінт, типи, тести, збірка
+  checks:
+    name: Format, lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: src # Nx-воркспейс лежить у src/, а не в корені
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm # кеш завантажених пакетів між запусками
+          cache-dependency-path: src/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci # рівно ті версії, що в package-lock.json
+
+      - name: Check formatting
+        run: npx nx format:check --all
+
+      - name: Lint, typecheck, test, build
+        run: npx nx run-many -t lint typecheck test build
