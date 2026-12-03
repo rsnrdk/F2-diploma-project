@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { HealthModule } from './health/health.module';
+import { createPinoHttpOptions } from '@provatrace/logging';
+import { LoggerModule } from 'nestjs-pino';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    LoggerModule.forRoot({ pinoHttp: createPinoHttpOptions('core-api') }),
+    HealthModule,
+  ],
 })
 export class AppModule {}
