@@ -1,18 +1,26 @@
-/**
- * This is not a production server yet!
- * This is only a minimal backend to get started.
- */
-
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app/app.module';
 
+// Порт за замовчуванням (контракт портів: core-api 3000, onboarding-service 3001,
+// draws-api 3100, draws-worker 3101). Змінна оточення DRAWS_WORKER_PORT має пріоритет.
+const DEFAULT_PORT = 3101;
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const globalPrefix = 'api';
-  app.setGlobalPrefix(globalPrefix);
-  const port = process.env.PORT || 3000;
+
+  // Коректна зупинка: на SIGTERM (docker stop, деплой) Nest перестає приймати
+  // запити й викликає onModuleDestroy / onApplicationShutdown у модулях -
+  // у Ф2 там закриватимуться з'єднання з БД.
+  app.enableShutdownHooks();
+
+  // Глобального префікса немає: маршрути такі, як у документації
+  // (POST /roll, GET /health/live), а /core/ чи /draws/ додає nginx.
+  // Number(): нечислове значення порту (напр. abc) дасть NaN, і listen() впаде
+  // з помилкою ERR_SOCKET_BAD_PORT ще на старті - а не тихо відкриє щось не те.
+  const port = Number(process.env.DRAWS_WORKER_PORT || DEFAULT_PORT);
   await app.listen(port);
+
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {
     try {
@@ -25,8 +33,10 @@ async function bootstrap() {
       // @nx/js isn't installed
     }
   }
+
   Logger.log(
-    `🚀 Application is running on: http://localhost:${port}/${globalPrefix}`,
+    `Listening on http://localhost:${port}`,
+    'Bootstrap: draws-worker',
   );
 }
 

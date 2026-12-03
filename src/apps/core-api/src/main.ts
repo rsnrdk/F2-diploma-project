@@ -1,18 +1,16 @@
-/**
- * This is not a production server yet!
- * This is only a minimal backend to get started.
- */
-
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app/app.module';
 
+const DEFAULT_PORT = 3000;
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  const globalPrefix = 'api';
-  app.setGlobalPrefix(globalPrefix);
-  const port = process.env.PORT || 3000;
+
+  app.enableShutdownHooks();
+
+  const port = Number(process.env.CORE_API_PORT || DEFAULT_PORT);
   await app.listen(port);
+
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {
     try {
@@ -25,9 +23,8 @@ async function bootstrap() {
       // @nx/js isn't installed
     }
   }
-  Logger.log(
-    `🚀 Application is running on: http://localhost:${port}/${globalPrefix}`,
-  );
+
+  Logger.log(`Listening on http://localhost:${port}`, 'Bootstrap: core-api');
 }
 
 bootstrap().catch((error: unknown) => {
