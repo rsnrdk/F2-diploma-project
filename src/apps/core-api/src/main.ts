@@ -30,4 +30,11 @@ async function bootstrap() {
   );
 }
 
-bootstrap();
+bootstrap().catch((error: unknown) => {
+  Logger.error(
+    'Application failed to start',
+    error instanceof Error ? error.stack : String(error),
+    'Bootstrap: core-api',
+  );
+  process.exit(1);
+});

@@ -2,7 +2,13 @@
   "name": "@provatrace/source",
   "version": "0.0.0",
   "license": "MIT",
-  "scripts": {},
+  "scripts": {
+    "infra:up": "docker compose -f infra/compose/compose.yaml up -d --wait",
+    "infra:down": "docker compose -f infra/compose/compose.yaml down",
+    "infra:reset": "docker compose -f infra/compose/compose.yaml down -v",
+    "infra:ps": "docker compose -f infra/compose/compose.yaml ps",
+    "infra:logs": "docker compose -f infra/compose/compose.yaml logs -f"
+  },
   "private": true,
   "devDependencies": {
     "@eslint/js": "^10.0.0",
