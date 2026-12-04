@@ -1,4 +1,4 @@
-name: provatrace
+name: pfaas
 
 services:
   postgres:
