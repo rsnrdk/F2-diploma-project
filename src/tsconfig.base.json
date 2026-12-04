@@ -20,12 +20,12 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "paths": {
-      "@provatrace/crypto-core": ["./libs/crypto-core/src/index.ts"],
-      "@provatrace/core-contracts": ["./libs/core-contracts/src/index.ts"],
-      "@provatrace/sdk": ["./libs/sdk/src/index.ts"],
-      "@provatrace/test-vectors": ["./libs/test-vectors/src/index.ts"],
-      "@provatrace/draws-domain": ["./libs/draws-domain/src/index.ts"],
-      "@provatrace/logging": ["./libs/logging/src/index.ts"]
+      "@pfaas/crypto-core": ["./libs/crypto-core/src/index.ts"],
+      "@pfaas/core-contracts": ["./libs/core-contracts/src/index.ts"],
+      "@pfaas/sdk": ["./libs/sdk/src/index.ts"],
+      "@pfaas/test-vectors": ["./libs/test-vectors/src/index.ts"],
+      "@pfaas/draws-domain": ["./libs/draws-domain/src/index.ts"],
+      "@pfaas/logging": ["./libs/logging/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

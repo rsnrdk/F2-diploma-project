@@ -1,4 +1,4 @@
-# CI для монорепозиторію ProvaTrace.
+# CI для монорепозиторію PFaaS.
 # Файл лежить у КОРЕНІ репозиторію: GitHub бачить workflow лише в /.github/workflows/.
 name: CI
 

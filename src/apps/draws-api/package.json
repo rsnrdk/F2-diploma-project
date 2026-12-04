@@ -1,5 +1,5 @@
 {
-  "name": "@provatrace/draws-api",
+  "name": "@pfaas/draws-api",
   "version": "0.0.1",
   "private": true,
   "dependencies": {

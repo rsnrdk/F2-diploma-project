@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { createPinoHttpOptions } from '@provatrace/logging';
+import { createPinoHttpOptions } from '@pfaas/logging';
 import { LoggerModule } from 'nestjs-pino';
 import { HealthModule } from './health/health.module';
 
