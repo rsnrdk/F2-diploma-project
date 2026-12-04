@@ -1,1 +1,2 @@
-export * from './lib/crypto-core';
+export * from './lib/canonical-json/canonical-json';
+export * from './lib/hashing/hashing';
