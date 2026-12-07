@@ -22,6 +22,7 @@ export function hmacSha256(
   serverSeed: string,
   clientSeed: string,
   nonce: number,
+  round = 0,
 ): Uint8Array {
   if (!SERVER_SEED_PATTERN.test(serverSeed)) {
     throw new HmacInputError('serverSeed must be 64 lowercase hex characters');
@@ -37,7 +38,13 @@ export function hmacSha256(
     throw new HmacInputError('nonce must be a non-negative safe integer');
   }
 
+  if (!Number.isSafeInteger(round) || round < 0) {
+    throw new HmacInputError('round must be a non-negative safe integer');
+  }
+
+  const message =
+    round === 0 ? `${clientSeed}:${nonce}` : `${clientSeed}:${nonce}:${round}`;
+
   const key = utf8ToBytes(serverSeed);
-  const message = utf8ToBytes(`${clientSeed}:${nonce}`);
-  return hmac(sha256, key, message);
+  return hmac(sha256, key, utf8ToBytes(message));
 }

@@ -49,6 +49,35 @@ describe('hmacSha256', () => {
     ).toHaveLength(32);
   });
 
+  describe('round – наступні блоки потоку (08 §10)', () => {
+    it('round 0 – те саме, що виклик без round', () => {
+      expect(hmacSha256(SERVER_SEED, CLIENT_SEED, 3, 0)).toEqual(
+        hmacSha256(SERVER_SEED, CLIENT_SEED, 3),
+      );
+    });
+
+    it('round 1 – повідомлення "client_seed:nonce:1"', () => {
+      expect(bytesToHex(hmacSha256(SERVER_SEED, CLIENT_SEED, 0, 1))).toBe(
+        '7c59505008e347d5f364ddb6b4a79581a4bd81d52e21d0771c3fc47354372ed9',
+      );
+    });
+
+    it('приймає Number.MAX_SAFE_INTEGER', () => {
+      expect(
+        hmacSha256(SERVER_SEED, CLIENT_SEED, 0, Number.MAX_SAFE_INTEGER),
+      ).toHaveLength(32);
+    });
+
+    it.each([-1, 1.5, NaN, Infinity, 2 ** 53])(
+      'відхиляє round: %p',
+      (round) => {
+        expect(() => hmacSha256(SERVER_SEED, CLIENT_SEED, 0, round)).toThrow(
+          HmacInputError,
+        );
+      },
+    );
+  });
+
   describe('відхиляє некоректні вхідні дані', () => {
     it.each([
       ['великі літери', SERVER_SEED.toUpperCase()],
