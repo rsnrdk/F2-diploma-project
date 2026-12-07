@@ -1,4 +1,4 @@
-import { hmacSha256 } from '@pfaas/crypto-core';
+import { hmacSha256 } from '../hmac-sha256/hmac-sha256';
 
 // Один HMAC-SHA256 – 32 байти = 8 чанків по 4 байти (09 §6)
 const BLOCK_SIZE = 32;
@@ -26,8 +26,8 @@ export function readUint32BE(bytes: Uint8Array, offset: number): number {
  */
 export class NumberStream {
   private block: Uint8Array;
-  private round: number = 0;
-  private offset: number = 0;
+  private round = 0;
+  private offset = 0;
 
   constructor(
     private readonly serverSeed: string,

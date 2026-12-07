@@ -1,4 +1,4 @@
-import { HmacInputError } from '@pfaas/crypto-core';
+import { HmacInputError } from '../hmac-sha256/hmac-sha256';
 import { NumberStream, readUint32BE } from './number-stream';
 
 // Тестові вектори з 08 §9–10 (блоки 1 і 2 звірено з node:crypto)
