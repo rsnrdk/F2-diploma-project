@@ -2,6 +2,8 @@ import { uniform } from '../rejection-sampling/rejection-sampling';
 import {
   type Adapter,
   assertResult,
+  BASIS_POINTS,
+  integerConfig,
   integerParam,
   type WinOutcome,
 } from './adapter';
@@ -27,12 +29,26 @@ export const binaryAdapter: Adapter<
   number,
   WinOutcome
 > = {
+  parseConfig(raw) {
+    // Очікуване повернення не більше 100%: множник не більший за чесні 2x (19800 = 2 × (1 - 1%))
+    return {
+      multiplier: integerConfig(
+        raw,
+        'multiplier',
+        1,
+        BINARY_RANGE * BASIS_POINTS,
+      ),
+    };
+  },
+
   parseRollParams(_config, rollParams) {
     return { choice: integerParam(rollParams, 'choice', 0, BINARY_RANGE - 1) };
   },
+
   draw(stream) {
     return uniform(stream, BINARY_RANGE).value;
   },
+
   resolve(result, config, params) {
     assertResult(result, BINARY_RANGE);
     const win = result === params.choice;

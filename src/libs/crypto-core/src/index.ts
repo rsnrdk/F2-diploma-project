@@ -6,3 +6,8 @@ export * from './lib/rejection-sampling/rejection-sampling';
 export * from './lib/adapters/adapter';
 export * from './lib/adapters/binary';
 export * from './lib/adapters/weighted-table';
+export * from './lib/adapters/threshold';
+export * from './lib/adapters/sector';
+export * from './lib/adapters/shuffle';
+export * from './lib/adapters/registry';
+export * from './lib/model-config/model-config';

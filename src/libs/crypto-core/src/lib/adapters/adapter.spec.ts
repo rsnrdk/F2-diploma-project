@@ -1,4 +1,14 @@
-import { assertResult, integerParam, InvalidRollParamsError } from './adapter';
+import {
+  assertResult,
+  integerConfig,
+  integerParam,
+  InvalidConfigError,
+  InvalidRollParamsError,
+  type JsonObject,
+  numberConfig,
+  objectArrayConfig,
+  stringConfig,
+} from './adapter';
 
 describe('integerParam', () => {
   it('повертає ціле число в межах, включно з краями', () => {
@@ -35,5 +45,64 @@ describe('assertResult', () => {
 
   it.each([-1, 37, 1.5, NaN])('відхиляє %p', (result) => {
     expect(() => assertResult(result, 37)).toThrow(RangeError);
+  });
+});
+
+describe('помічники для конфігурацій', () => {
+  it('integerConfig кидає InvalidConfigError', () => {
+    expect(integerConfig({ range: 37 }, 'range', 2, 100)).toBe(37);
+    expect(() => integerConfig({ range: 1 }, 'range', 2, 100)).toThrow(
+      InvalidConfigError,
+    );
+  });
+
+  it('stringConfig: непорожній рядок', () => {
+    expect(stringConfig({ name: 'Ноутбук' }, 'name')).toBe('Ноутбук');
+    const invalid: JsonObject[] = [{}, { name: '' }, { name: 1 }];
+    for (const raw of invalid) {
+      expect(() => stringConfig(raw, 'name')).toThrow(
+        'name must be a non-empty string',
+      );
+    }
+  });
+
+  it('numberConfig: скінченне число не менше за min', () => {
+    expect(numberConfig({ value: 0 }, 'value', 0)).toBe(0);
+    expect(numberConfig({ value: 0.5 }, 'value', 0)).toBe(0.5);
+    const invalid: JsonObject[] = [
+      {},
+      { value: -0.01 },
+      { value: '1' },
+      { value: [1] },
+      { value: Infinity },
+      { value: NaN },
+    ];
+    for (const raw of invalid) {
+      expect(() => numberConfig(raw, 'value', 0)).toThrow(
+        'value must be a finite number >= 0',
+      );
+    }
+  });
+
+  it('objectArrayConfig: масив об’єктів у межах довжини', () => {
+    expect(objectArrayConfig({ items: [{ a: 1 }] }, 'items', 1, 2)).toEqual([
+      { a: 1 },
+    ]);
+    const invalid: JsonObject[] = [
+      {},
+      { items: {} },
+      { items: [] },
+      { items: [{}, {}, {}] },
+    ];
+    for (const raw of invalid) {
+      expect(() => objectArrayConfig(raw, 'items', 1, 2)).toThrow(
+        'items must be an array of 1 to 2 objects',
+      );
+    }
+    for (const bad of [1, 'a', null, [1]]) {
+      expect(() => objectArrayConfig({ items: [bad] }, 'items', 1, 2)).toThrow(
+        'items[0] must be an object',
+      );
+    }
   });
 });

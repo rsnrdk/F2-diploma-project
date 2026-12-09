@@ -1,5 +1,5 @@
 import { NumberStream } from '../number-stream/number-stream';
-import { InvalidRollParamsError } from './adapter';
+import { InvalidConfigError, InvalidRollParamsError } from './adapter';
 import { type BinaryConfig, binaryAdapter } from './binary';
 
 // Тестові вектори з 08 §7 і §9
@@ -69,6 +69,24 @@ describe('binaryAdapter', () => {
       expect(() => binaryAdapter.parseRollParams(CONFIG, rollParams)).toThrow(
         InvalidRollParamsError,
       );
+    });
+  });
+
+  describe('parseConfig', () => {
+    it('приймає multiplier від 1 до чесних 2x', () => {
+      expect(binaryAdapter.parseConfig({ multiplier: 19800 })).toEqual(CONFIG);
+      expect(binaryAdapter.parseConfig({ multiplier: 20000 })).toEqual({
+        multiplier: 20000,
+      });
+    });
+
+    it.each([
+      ['без multiplier', {}],
+      ['0', { multiplier: 0 }],
+      ['більше 2x', { multiplier: 20001 }],
+      ['дробовий', { multiplier: 1.98 }],
+    ])('відхиляє: %s', (_name, raw) => {
+      expect(() => binaryAdapter.parseConfig(raw)).toThrow(InvalidConfigError);
     });
   });
 });
