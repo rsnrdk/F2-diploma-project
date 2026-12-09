@@ -39,7 +39,11 @@ const eslintConfig = [
             {
               sourceTag: 'platform:any',
               onlyDependOnLibsWithTags: ['platform:any'],
-              allowedExternalImports: ['@noble/*', 'canonicalize'],
+              allowedExternalImports: [
+                '@noble/*',
+                '@scure/base',
+                'canonicalize',
+              ],
             },
             {
               sourceTag: 'type:lib',

@@ -11,3 +11,6 @@ export * from './lib/adapters/sector';
 export * from './lib/adapters/shuffle';
 export * from './lib/adapters/registry';
 export * from './lib/model-config/model-config';
+export * from './lib/verifier/signature-verifier';
+export * from './lib/verifier/utc-time';
+export * from './lib/verifier/certified-key';
