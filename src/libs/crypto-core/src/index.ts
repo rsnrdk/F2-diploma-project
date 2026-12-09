@@ -14,3 +14,4 @@ export * from './lib/model-config/model-config';
 export * from './lib/verifier/signature-verifier';
 export * from './lib/verifier/utc-time';
 export * from './lib/verifier/certified-key';
+export * from './lib/merkle/merkle';
