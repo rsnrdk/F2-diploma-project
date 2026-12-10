@@ -15,3 +15,5 @@ export * from './lib/verifier/signature-verifier';
 export * from './lib/verifier/utc-time';
 export * from './lib/verifier/certified-key';
 export * from './lib/merkle/merkle';
+export { type VerifyInput } from './lib/verify-chain/verify-input';
+export * from './lib/verify-chain/verify-play';
