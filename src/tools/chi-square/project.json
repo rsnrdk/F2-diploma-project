@@ -1,0 +1,21 @@
+{
+  "name": "chi-square",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/chi-square/src",
+  "projectType": "application",
+  "tags": ["scope:shared", "type:tool", "platform:node"],
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsc --noEmit -p {projectRoot}/tsconfig.app.json"
+      }
+    },
+    "run": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node dist/tools/chi-square/main.js"
+      }
+    }
+  }
+}
