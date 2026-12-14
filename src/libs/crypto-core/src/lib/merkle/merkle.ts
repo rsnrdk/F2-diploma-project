@@ -102,7 +102,8 @@ export function merkleProof(
 /**
  * Перевірка учасником: лист рахується тут же з (index, nickname),
  * тому підсунути внутрішній вузол замість листа неможливо.
- * Будь-яке сміття → false.
+ * Доказ приходить ззовні як JSON, тож будь-яке сміття (не масив, null замість кроку,
+ * не hex, невідомий бік) → false, а не виняток
  */
 export function verifyMerkleProof(
   index: number,
@@ -110,27 +111,25 @@ export function verifyMerkleProof(
   proof: readonly MerkleProofStep[],
   root: string,
 ): boolean {
-  let current: Uint8Array;
   try {
-    current = merkleLeaf(index, nickname);
+    let current = merkleLeaf(index, nickname);
+    for (const step of proof) {
+      // Довжину не перевіряємо: сусід не з 32 байтів дасть інший корінь –
+      // збіг означав би колізію SHA-256
+      const sibling = decodeHex(step.hash);
+      if (sibling === null) {
+        return false;
+      }
+      if (step.side === 'L') {
+        current = merkleNode(sibling, current);
+      } else if (step.side === 'R') {
+        current = merkleNode(current, sibling);
+      } else {
+        return false;
+      }
+    }
+    return bytesToHex(current) === root;
   } catch {
     return false;
   }
-
-  for (const step of proof) {
-    // Довжину не перевіряємо: сусід не з 32 байтів дасть інший корінь –
-    // збіг означав би колізію SHA-256
-    const sibling = decodeHex(step.hash);
-    if (sibling === null) {
-      return false;
-    }
-    if (step.side === 'L') {
-      current = merkleNode(sibling, current);
-    } else if (step.side === 'R') {
-      current = merkleNode(current, sibling);
-    } else {
-      return false;
-    }
-  }
-  return bytesToHex(current) === root;
 }

@@ -177,6 +177,22 @@ describe('verifyMerkleProof', () => {
     ],
     ["від'ємний індекс", -1, 'bob', bobProof, ROOT],
     ['самотній сурогат', 1, '\ud800', bobProof, ROOT],
+    // Доказ – чужий JSON: TypeScript його форму не гарантує (перший знайшов fast-check)
+    [
+      'undefined замість кроку',
+      1,
+      'bob',
+      [undefined] as unknown as MerkleProofStep[],
+      ROOT,
+    ],
+    [
+      'null замість кроку',
+      1,
+      'bob',
+      [null] as unknown as MerkleProofStep[],
+      ROOT,
+    ],
+    ['доказ – не масив', 1, 'bob', {} as unknown as MerkleProofStep[], ROOT],
   ])('%s → false', (_name, index, nickname, proof, root) => {
     expect(verifyMerkleProof(index, nickname, proof, root)).toBe(false);
   });
