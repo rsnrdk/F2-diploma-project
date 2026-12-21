@@ -6,6 +6,24 @@
   "tags": ["scope:shared", "type:lib", "platform:any"],
   "// targets": "to see all targets run: nx show project crypto-core --web",
   "targets": {
-    "typecheck": {}
+    "typecheck": {},
+    "test-browser": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        {
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright"
+          ]
+        }
+      ],
+      "options": {
+        "command": "vitest run --config {projectRoot}/vitest.browser.config.mts"
+      }
+    }
   }
 }

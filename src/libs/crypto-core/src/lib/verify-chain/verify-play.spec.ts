@@ -440,10 +440,20 @@ describe('чесні дані', () => {
   });
 
   it('сертифікат перевіряється root-ключем один раз на keyId', () => {
-    const spy = jest.spyOn(certifiedKeyModule, 'verifyCertificate');
-    verifyPlay(honest);
-    expect(spy).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
+    // root_signature читається лише для перевірки 1.1 – рахуємо, скільки разів.
+    // Без jest.spyOn на модулі: підміна експорту працює лише в CommonJS (Jest),
+    // а в браузері модулі – ESM, і їхні експорти змінити не можна
+    const cert = certificate();
+    let rootSignatureReads = 0;
+    const counted = Object.defineProperty({ ...cert }, 'root_signature', {
+      enumerable: true,
+      get: () => {
+        rootSignatureReads += 1;
+        return cert['root_signature'];
+      },
+    });
+    expect(verifyPlay({ ...honest, keys: [counted] }).verdict).toBe('VERIFIED');
+    expect(rootSignatureReads).toBe(1);
   });
 });
 
