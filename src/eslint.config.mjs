@@ -1,5 +1,55 @@
 import nx from '@nx/eslint-plugin';
 
+/**
+ * Межі між проєктами Nx (теги scope / platform / type).
+ * testOnlyImports – пакети, які platform:any може імпортувати лише в тестах
+ */
+function moduleBoundaries(testOnlyImports = []) {
+  return [
+    'error',
+    {
+      enforceBuildableLibDependency: true,
+      allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
+      depConstraints: [
+        {
+          sourceTag: 'scope:core',
+          onlyDependOnLibsWithTags: ['scope:core', 'scope:shared'],
+        },
+        {
+          sourceTag: 'scope:draws',
+          onlyDependOnLibsWithTags: ['scope:draws', 'scope:shared'],
+        },
+        {
+          sourceTag: 'scope:shared',
+          onlyDependOnLibsWithTags: ['scope:shared'],
+        },
+        {
+          sourceTag: 'platform:node',
+          onlyDependOnLibsWithTags: ['platform:node', 'platform:any'],
+        },
+        {
+          sourceTag: 'platform:browser',
+          onlyDependOnLibsWithTags: ['platform:browser', 'platform:any'],
+        },
+        {
+          sourceTag: 'platform:any',
+          onlyDependOnLibsWithTags: ['platform:any'],
+          allowedExternalImports: [
+            '@noble/*',
+            '@scure/base',
+            'canonicalize',
+            ...testOnlyImports,
+          ],
+        },
+        {
+          sourceTag: 'type:lib',
+          onlyDependOnLibsWithTags: ['type:lib'],
+        },
+      ],
+    },
+  ];
+}
+
 const eslintConfig = [
   ...nx.configs['flat/base'],
   ...nx.configs['flat/typescript'],
@@ -10,44 +60,14 @@ const eslintConfig = [
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
     rules: {
-      '@nx/enforce-module-boundaries': [
-        'error',
-        {
-          enforceBuildableLibDependency: true,
-          allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$'],
-          depConstraints: [
-            {
-              sourceTag: 'scope:core',
-              onlyDependOnLibsWithTags: ['scope:core', 'scope:shared'],
-            },
-            {
-              sourceTag: 'scope:draws',
-              onlyDependOnLibsWithTags: ['scope:draws', 'scope:shared'],
-            },
-            {
-              sourceTag: 'scope:shared',
-              onlyDependOnLibsWithTags: ['scope:shared'],
-            },
-            {
-              sourceTag: 'platform:node',
-              onlyDependOnLibsWithTags: ['platform:node', 'platform:any'],
-            },
-            {
-              sourceTag: 'platform:browser',
-              onlyDependOnLibsWithTags: ['platform:browser', 'platform:any'],
-            },
-            {
-              sourceTag: 'platform:any',
-              onlyDependOnLibsWithTags: ['platform:any'],
-              allowedExternalImports: ['@noble/*', 'canonicalize'],
-            },
-            {
-              sourceTag: 'type:lib',
-              onlyDependOnLibsWithTags: ['type:lib'],
-            },
-          ],
-        },
-      ],
+      '@nx/enforce-module-boundaries': moduleBoundaries(),
+    },
+  },
+  // Тестам дозволено інструменти тестування: у збірку бібліотеки вони не потрапляють
+  {
+    files: ['**/*.spec.ts', '**/*.test.ts'],
+    rules: {
+      '@nx/enforce-module-boundaries': moduleBoundaries(['fast-check']),
     },
   },
   // Типізований лінтинг: правила, яким потрібні типи TypeScript.
