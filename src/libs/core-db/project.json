@@ -1,0 +1,31 @@
+{
+  "name": "core-db",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/core-db/src",
+  "projectType": "library",
+  "tags": ["scope:core", "type:lib", "platform:node"],
+  "// targets": "to see all targets run: nx show project core-db --web",
+  "targets": {
+    "typecheck": {},
+    "test-integration": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/infra/postgres/init/**/*",
+        {
+          "externalDependencies": [
+            "jest",
+            "pg",
+            "typeorm",
+            "@testcontainers/postgresql"
+          ]
+        }
+      ],
+      "options": {
+        "command": "jest --config {projectRoot}/jest.integration.config.cts"
+      }
+    }
+  }
+}

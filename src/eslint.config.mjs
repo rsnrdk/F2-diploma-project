@@ -70,7 +70,7 @@ const eslintConfig = [
       '@nx/enforce-module-boundaries': moduleBoundaries(['fast-check']),
     },
   },
-  // Реалізації для тестів (сховище ключів у пам'яті) не мають потрапити в робочий код
+  // Код для тестів (сховище ключів у пам'яті, база в контейнері) не має потрапити в робочий
   {
     files: ['**/*.ts'],
     ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.contract.ts'],
@@ -81,7 +81,7 @@ const eslintConfig = [
           patterns: [
             {
               group: ['@pfaas/*/testing'],
-              message: "Лише для тестів: ключі в пам'яті зникають з процесом.",
+              message: 'Цей вхід бібліотеки – лише для тестів.',
             },
           ],
         },

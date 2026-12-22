@@ -27,7 +27,9 @@
       "@pfaas/draws-domain": ["./libs/draws-domain/src/index.ts"],
       "@pfaas/logging": ["./libs/logging/src/index.ts"],
       "@pfaas/key-store": ["./libs/key-store/src/index.ts"],
-      "@pfaas/key-store/testing": ["./libs/key-store/src/testing/index.ts"]
+      "@pfaas/key-store/testing": ["./libs/key-store/src/testing/index.ts"],
+      "@pfaas/core-db": ["./libs/core-db/src/index.ts"],
+      "@pfaas/core-db/testing": ["./libs/core-db/src/testing/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

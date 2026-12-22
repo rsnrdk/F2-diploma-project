@@ -16,6 +16,7 @@ docs/                тексти кваліфікаційної роботи
 src/                 Nx-монорепозиторій – увесь код
 ├── apps/            застосунки (NestJS)
 ├── libs/            бібліотеки, які імпортують застосунки
+├── tools/           утиліти командного рядка
 └── infra/           docker compose, nginx, ініціалізація PostgreSQL
 ```
 
@@ -34,6 +35,8 @@ src/                 Nx-монорепозиторій – увесь код
 | ---------------- | ---------------------------------------------------------------------------- |
 | `crypto-core`    | Чистий TypeScript (Node і браузер): канонічний JSON, SHA-256, HMAC, адаптери |
 | `core-contracts` | DTO і коди помилок API ядра                                                  |
+| `core-db`        | База `core`: сутності TypeORM і міграції                                     |
+| `key-store`      | Порти сховища ключів: підпис, шифрування seed, створення ключів              |
 | `sdk`            | TypeScript-клієнт API PFaaS                                                  |
 | `draws-domain`   | Логіка розіграшів: учасники, дерево Меркла, drand                            |
 | `test-vectors`   | Еталонні вектори з документації                                              |
@@ -68,6 +71,7 @@ Copy-Item infra/compose/.env.example infra/compose/.env       # PowerShell
 
 ```sh
 npm run infra:up
+npx nx run core-migrate:run     # таблиці бази core
 npx nx serve core-api
 ```
 
@@ -102,6 +106,22 @@ PostgreSQL слухає порт 5433, а не 5432, щоб не конфлік�
 | `npm run infra:reset` | Зупинити й **видалити всі дані** (томи) |
 | `npm run infra:ps`    | Стан контейнерів                        |
 | `npm run infra:logs`  | Логи контейнерів                        |
+
+### База `core`
+
+Таблиці створюють міграції з `libs/core-db`. Застосувати нові (повторний запуск безпечний):
+
+```sh
+npx nx run core-migrate:run
+```
+
+Ролі створює `infra/postgres/init/01-databases.sh` – лише під час першого старту з порожнім томом:
+
+| Роль         | Хто користується     | Права                                                     |
+| ------------ | -------------------- | --------------------------------------------------------- |
+| `core_owner` | лише міграції        | власник таблиць                                           |
+| `core_api`   | `core-api`           | читати все, додавати конфігурації моделей                 |
+| `onboarding` | `onboarding-service` | платформи й ключі: створювати, відкликати, змінювати межі |
 
 ## Застосунки
 
@@ -151,6 +171,7 @@ npx nx run-many -t lint typecheck test build    # усе, що перевіря�
 npx nx format:check --all                       # форматування (Prettier)
 npx nx format:write                             # виправити форматування
 npx nx test logging                             # тести одного проєкту
+npx nx run-many -t test-integration             # тести зі справжнім PostgreSQL (потрібен Docker)
 npx nx affected -t lint test build              # лише те, що змінилось відносно main
 npx nx graph                                    # граф залежностей між проєктами
 ```
@@ -160,7 +181,9 @@ npx nx graph                                    # граф залежносте�
 
 ## CI
 
-На кожен pull request і push у `main` GitHub Actions запускає два job-и:
+На кожен pull request і push у `main` GitHub Actions запускає чотири job-и:
 
 - **Secrets scan (gitleaks)** – пошук паролів, токенів і ключів в усій історії git;
-- **Format, lint, typecheck, test, build** – ті самі перевірки, що й локально.
+- **Format, lint, typecheck, test, build** – ті самі перевірки, що й локально;
+- **Integration tests (PostgreSQL)** – тести зі справжньою базою в тимчасовому контейнері;
+- **crypto-core in browsers** – тести `crypto-core` у Chromium, Firefox і WebKit.

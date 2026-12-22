@@ -1,0 +1,21 @@
+{
+  "name": "core-migrate",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/core-migrate/src",
+  "projectType": "application",
+  "tags": ["scope:core", "type:tool", "platform:node"],
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsc --noEmit -p {projectRoot}/tsconfig.app.json"
+      }
+    },
+    "run": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node --env-file-if-exists=infra/compose/.env dist/tools/core-migrate/main.js"
+      }
+    }
+  }
+}
