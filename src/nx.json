@@ -53,6 +53,30 @@
       "options": {
         "command": "tsc --noEmit -p {projectRoot}/tsconfig.lib.json"
       }
+    },
+    "test-integration": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/infra/postgres/init/**/*",
+        "{workspaceRoot}/jest.preset.js",
+        {
+          "externalDependencies": [
+            "jest",
+            "pg",
+            "typeorm",
+            "@testcontainers/postgresql"
+          ]
+        }
+      ],
+      "options": {
+        "command": "jest --config {projectRoot}/jest.integration.config.cts",
+        "env": {
+          "NODE_OPTIONS": "--experimental-vm-modules"
+        }
+      }
     }
   }
 }

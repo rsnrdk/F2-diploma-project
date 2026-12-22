@@ -132,24 +132,31 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 Кожен застосунок має два health-check ендпоінти:
 
 - `GET /health/live` – процес живий;
-- `GET /health/ready` – готовий приймати запити (згодом – з перевіркою PostgreSQL, Vault, Redis).
+- `GET /health/ready` – готовий приймати запити. `core-api` і `onboarding-service` перевіряють
+  тут PostgreSQL (згодом – ще Vault).
+
+Цим двом потрібна база: спершу `npm run infra:up` і `npx nx run core-migrate:run`.
+
+Усі маршрути `core-api`, крім позначених `@Public()`, вимагають API-ключ платформи:
+`Authorization: Bearer pfaas_...`.
 
 ### Конфігурація
 
-| Файл                     | Хто читає                                          | У git                       |
-| ------------------------ | -------------------------------------------------- | --------------------------- |
-| `infra/compose/.env`     | лише docker compose (паролі й токени контейнерів)  | ні, шаблон – `.env.example` |
-| `src/.env` (за бажанням) | Nx підвантажує його для своїх задач (serve, test…) | ні                          |
+| Файл                     | Хто читає                                                                        | У git                       |
+| ------------------------ | -------------------------------------------------------------------------------- | --------------------------- |
+| `infra/compose/.env`     | docker compose, `core-migrate`, `nx serve` для `core-api` і `onboarding-service` | ні, шаблон – `.env.example` |
+| `src/.env` (за бажанням) | Nx підвантажує його для своїх задач (serve, test…)                               | ні                          |
 
 Змінні для застосунків (у `src/.env` або в оточенні):
 
-| Змінна                    | За замовчуванням | Опис                                                            |
-| ------------------------- | ---------------- | --------------------------------------------------------------- |
-| `CORE_API_PORT`           | `3000`           | Порт `core-api`                                                 |
-| `ONBOARDING_SERVICE_PORT` | `3001`           | Порт `onboarding-service`                                       |
-| `DRAWS_API_PORT`          | `3100`           | Порт `draws-api`                                                |
-| `DRAWS_WORKER_PORT`       | `3101`           | Порт `draws-worker`                                             |
-| `LOG_LEVEL`               | `info`           | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
+| Змінна                                         | За замовчуванням            | Опис                                                            |
+| ---------------------------------------------- | --------------------------- | --------------------------------------------------------------- |
+| `CORE_API_PORT`                                | `3000`                      | Порт `core-api`                                                 |
+| `ONBOARDING_SERVICE_PORT`                      | `3001`                      | Порт `onboarding-service`                                       |
+| `DRAWS_API_PORT`                               | `3100`                      | Порт `draws-api`                                                |
+| `DRAWS_WORKER_PORT`                            | `3101`                      | Порт `draws-worker`                                             |
+| `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core` | База ядра. Паролі ролей – в `infra/compose/.env`                |
+| `LOG_LEVEL`                                    | `info`                      | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
 
 ### Логи
 

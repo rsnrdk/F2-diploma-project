@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { DataSource } from 'typeorm';
-import { coreDataSourceOptions } from '../lib/data-source-options';
+import {
+  type CoreDbConnection,
+  coreDataSourceOptions,
+} from '../lib/data-source-options';
 import { CORE_MIGRATIONS } from '../lib/migrations';
 
 // Та сама версія, що й в infra/compose/compose.yaml
@@ -12,6 +15,8 @@ const INIT_SCRIPTS = join(__dirname, '../../../../infra/postgres/init');
 export type DbRole = 'core_owner' | 'core_api' | 'onboarding' | 'draws_app';
 
 export interface CoreTestDatabase {
+  /** Параметри з'єднання – щоб під'єднати до бази цілий застосунок */
+  connection(role: DbRole, database?: string): CoreDbConnection;
   /** Нове з'єднання від імені ролі. Закриває його stop() */
   connect(role: DbRole, database?: string): Promise<DataSource>;
   stop(): Promise<void>;
@@ -45,18 +50,22 @@ export async function startCoreDatabase(): Promise<CoreTestDatabase> {
     ])
     .start();
 
+  const connection = (role: DbRole, database = 'core'): CoreDbConnection => ({
+    host: container.getHost(),
+    port: container.getPort(),
+    database,
+    username: role,
+    password: passwords[role],
+    applicationName: `test-${role}`,
+  });
+
   const opened: DataSource[] = [];
+  let stopping: Promise<unknown> | undefined;
   return {
-    async connect(role, database = 'core') {
+    connection,
+    async connect(role, database) {
       const dataSource = new DataSource({
-        ...coreDataSourceOptions({
-          host: container.getHost(),
-          port: container.getPort(),
-          database,
-          username: role,
-          password: passwords[role],
-          applicationName: `test-${role}`,
-        }),
+        ...coreDataSourceOptions(connection(role, database)),
         migrations: role === 'core_owner' ? CORE_MIGRATIONS : [],
       });
       await dataSource.initialize();
@@ -64,8 +73,11 @@ export async function startCoreDatabase(): Promise<CoreTestDatabase> {
       return dataSource;
     },
     async stop() {
-      await Promise.all(opened.map((dataSource) => dataSource.destroy()));
-      await container.stop();
+      // Повторний виклик безпечний: тест може зупинити базу сам, щоб перевірити відмову
+      stopping ??= Promise.all(
+        opened.map((dataSource) => dataSource.destroy()),
+      ).then(() => container.stop());
+      await stopping;
     },
   };
 }

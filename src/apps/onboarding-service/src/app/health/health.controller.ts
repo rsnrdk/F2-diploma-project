@@ -1,5 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
-import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import {
+  HealthCheck,
+  HealthCheckService,
+  TypeOrmHealthIndicator,
+} from '@nestjs/terminus';
 
 /**
  * Health-check ендпоінти (11 §9).
@@ -9,7 +13,10 @@ import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
  */
 @Controller('health')
 export class HealthController {
-  constructor(private readonly health: HealthCheckService) {}
+  constructor(
+    private readonly health: HealthCheckService,
+    private readonly database: TypeOrmHealthIndicator,
+  ) {}
 
   /** Процес живий. Використовує оркестратор: не відповідає - перезапустити. */
   @Get('live')
@@ -24,10 +31,7 @@ export class HealthController {
   @Get('ready')
   @HealthCheck()
   ready() {
-    return this.health.check([
-      // Ф2: перевірити PostgreSQL (база core) і Vault - без них
-      // не створити й не сертифікувати ключ платформи. Приклад:
-      //   () => this.db.pingCheck('postgres'),
-    ]);
+    // Згодом ще й Vault: без нього не створити й не сертифікувати ключ платформи
+    return this.health.check([() => this.database.pingCheck('postgres')]);
   }
 }
