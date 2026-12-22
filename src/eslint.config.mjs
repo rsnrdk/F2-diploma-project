@@ -70,6 +70,24 @@ const eslintConfig = [
       '@nx/enforce-module-boundaries': moduleBoundaries(['fast-check']),
     },
   },
+  // Реалізації для тестів (сховище ключів у пам'яті) не мають потрапити в робочий код
+  {
+    files: ['**/*.ts'],
+    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.contract.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@pfaas/*/testing'],
+              message: "Лише для тестів: ключі в пам'яті зникають з процесом.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Типізований лінтинг: правила, яким потрібні типи TypeScript.
   // Окремий блок, бо він має діяти ЛИШЕ на .ts-файли: JS-конфіги
   // (webpack.config.js, eslint.config.mjs) не входять у жоден tsconfig.
