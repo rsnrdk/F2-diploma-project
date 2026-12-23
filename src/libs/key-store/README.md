@@ -29,8 +29,14 @@ imports: [VaultModule.forRoot('core-api')]; // або 'onboarding-service'
 | `CORE_API_VAULT_ROLE_ID`, `CORE_API_VAULT_SECRET_ID`     | –                       | AppRole для `core-api`           |
 | `ONBOARDING_VAULT_ROLE_ID`, `ONBOARDING_VAULT_SECRET_ID` | –                       | AppRole для `onboarding-service` |
 
+Облікові дані друкує `npm run vault:credentials`, сам Vault налаштовує `npm run vault:init`
+(скрипти – в `infra/vault`).
+
 Токен Vault поновлюється сам. Якщо Vault недоступний, сервіс однаково стартує й повторює вхід
 у фоні. Операції тим часом кидають `KeyStoreUnavailableError`, без повторів: повторює платформа.
+
+Для тестів `startVault()` з `@pfaas/key-store/testing` піднімає справжній Vault у контейнері й
+налаштовує його тими самими скриптами.
 
 Обидві реалізації проходять той самий набір тестів: `src/testing/key-store.contract.ts`.
 

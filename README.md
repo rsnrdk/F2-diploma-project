@@ -17,7 +17,7 @@ src/                 Nx-монорепозиторій – увесь код
 ├── apps/            застосунки (NestJS)
 ├── libs/            бібліотеки, які імпортують застосунки
 ├── tools/           утиліти командного рядка
-└── infra/           docker compose, nginx, ініціалізація PostgreSQL, політики Vault
+└── infra/           docker compose, nginx, ініціалізація PostgreSQL і Vault
 ```
 
 ### Застосунки
@@ -67,11 +67,18 @@ cp infra/compose/.env.example infra/compose/.env              # bash
 Copy-Item infra/compose/.env.example infra/compose/.env       # PowerShell
 ```
 
-Підніміть оточення і запустіть застосунок:
+Підніміть оточення і налаштуйте його (один раз):
 
 ```sh
 npm run infra:up
 npx nx run core-migrate:run     # таблиці бази core
+npm run vault:init              # ключі, політики й аудит-лог Vault
+npm run vault:credentials       # надрукує чотири рядки CORE_API_VAULT_... та ONBOARDING_VAULT_...
+```
+
+Перенесіть ці чотири рядки в `infra/compose/.env` замість порожніх і запустіть застосунок:
+
+```sh
 npx nx serve core-api
 ```
 
@@ -94,7 +101,7 @@ curl -i http://localhost:8080/core/health/ready      # через nginx
 | `postgres`    | `127.0.0.1:5433` | PostgreSQL 18: бази `core` і `draws` з окремими користувачами         |
 | `redis-core`  | `127.0.0.1:6379` | Rate limiting ядра, без збереження на диск                            |
 | `redis-draws` | `127.0.0.1:6380` | Черга задач розіграшів: AOF, `noeviction`                             |
-| `vault`       | `127.0.0.1:8200` | HashiCorp Vault у dev-режимі: дані в пам'яті, зникають після рестарту |
+| `vault`       | `127.0.0.1:8200` | HashiCorp Vault: ключі підпису й шифрування seed                      |
 | `nginx`       | `127.0.0.1:8080` | Gateway: `/core/` → `core-api` (3000), `/draws/` → `draws-api` (3100) |
 
 PostgreSQL слухає порт 5433, а не 5432, щоб не конфліктувати з локально встановленим PostgreSQL.
@@ -123,6 +130,19 @@ npx nx run core-migrate:run
 | `core_api`   | `core-api`           | читати все, додавати конфігурації моделей                 |
 | `onboarding` | `onboarding-service` | платформи й ключі: створювати, відкликати, змінювати межі |
 
+### Vault
+
+| Команда                     | Що робить                                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm run vault:init`        | Аудит-лог, ключі, політики й ролі сервісів. Повторний запуск безпечний, ключі лишаються ті самі     |
+| `npm run vault:credentials` | Видає `role_id` і новий `secret_id` для `core-api` та `onboarding-service`. Попередні далі працюють |
+
+Обидві потрібні після першого запуску і після `npm run infra:reset`, а `vault:init` – ще й
+після зміни політик у `infra/vault/policies`.
+
+Локальний Vault зберігає дані в томі й розпечатує себе сам (`infra/vault/local`). Ключ
+розпечатування при цьому лежить поруч із даними, тому **такий запуск – лише для розробки**.
+
 ## Застосунки
 
 ```sh
@@ -133,9 +153,10 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 
 - `GET /health/live` – процес живий;
 - `GET /health/ready` – готовий приймати запити. `core-api` і `onboarding-service` перевіряють
-  тут PostgreSQL (згодом – ще Vault).
+  тут PostgreSQL і Vault. Без Vault `core-api` відповідає `200` зі статусом `degraded`, бо
+  перевірка результатів працює і так, а `onboarding-service` – `503`.
 
-Цим двом потрібна база: спершу `npm run infra:up` і `npx nx run core-migrate:run`.
+Цим двом потрібні база й Vault, налаштовані за «Швидким стартом».
 
 Усі маршрути `core-api`, крім позначених `@Public()`, вимагають API-ключ платформи:
 `Authorization: Bearer pfaas_...`.
@@ -152,19 +173,20 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 
 Змінні для застосунків (у `src/.env` або в оточенні):
 
-| Змінна                                         | За замовчуванням            | Опис                                                            |
-| ---------------------------------------------- | --------------------------- | --------------------------------------------------------------- |
-| `CORE_API_PORT`                                | `3000`                      | Порт `core-api`                                                 |
-| `ONBOARDING_SERVICE_PORT`                      | `3001`                      | Порт `onboarding-service`                                       |
-| `DRAWS_API_PORT`                               | `3100`                      | Порт `draws-api`                                                |
-| `DRAWS_WORKER_PORT`                            | `3101`                      | Порт `draws-worker`                                             |
-| `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core` | База ядра. Паролі ролей – в `infra/compose/.env`                |
-| `CORE_REDIS_HOST`, `CORE_REDIS_PORT`           | `127.0.0.1`, `6379`         | `redis-core`: лічильники запитів                                |
-| `RATE_LIMIT_PLATFORM_PER_SECOND`               | `100`                       | Запитів за секунду на платформу                                 |
-| `RATE_LIMIT_PUBLIC_PER_MINUTE`                 | `60`                        | Запитів за хвилину на IP, публічні маршрути                     |
-| `RATE_LIMIT_BAD_KEY_PER_MINUTE`                | `20`                        | Запитів за хвилину на IP з неправильним API-ключем              |
-| `TRUSTED_PROXIES`                              | `loopback`                  | Адреси проксі, яким `core-api` вірить у `X-Forwarded-For`       |
-| `LOG_LEVEL`                                    | `info`                      | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
+| Змінна                                         | За замовчуванням                | Опис                                                            |
+| ---------------------------------------------- | ------------------------------- | --------------------------------------------------------------- |
+| `CORE_API_PORT`                                | `3000`                          | Порт `core-api`                                                 |
+| `ONBOARDING_SERVICE_PORT`                      | `3001`                          | Порт `onboarding-service`                                       |
+| `DRAWS_API_PORT`                               | `3100`                          | Порт `draws-api`                                                |
+| `DRAWS_WORKER_PORT`                            | `3101`                          | Порт `draws-worker`                                             |
+| `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core`     | База ядра. Паролі ролей – в `infra/compose/.env`                |
+| `VAULT_ADDR`, `VAULT_TIMEOUT_MS`               | `http://127.0.0.1:8200`, `2000` | Vault. Облікові дані сервісів – в `infra/compose/.env`          |
+| `CORE_REDIS_HOST`, `CORE_REDIS_PORT`           | `127.0.0.1`, `6379`             | `redis-core`: лічильники запитів                                |
+| `RATE_LIMIT_PLATFORM_PER_SECOND`               | `100`                           | Запитів за секунду на платформу                                 |
+| `RATE_LIMIT_PUBLIC_PER_MINUTE`                 | `60`                            | Запитів за хвилину на IP, публічні маршрути                     |
+| `RATE_LIMIT_BAD_KEY_PER_MINUTE`                | `20`                            | Запитів за хвилину на IP з неправильним API-ключем              |
+| `TRUSTED_PROXIES`                              | `loopback`                      | Адреси проксі, яким `core-api` вірить у `X-Forwarded-For`       |
+| `LOG_LEVEL`                                    | `info`                          | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
 
 ### Логи
 

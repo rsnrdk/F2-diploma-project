@@ -63,6 +63,49 @@ describe('core-api зі справжньою базою', () => {
     );
   });
 
+  describe('без Vault (11 §7)', () => {
+    const readiness = async () => {
+      const response = await get('/health/ready');
+      return [response.status, await response.json()];
+    };
+
+    it('запечатаний: ready 200 degraded, платформи обслуговуються', async () => {
+      await core.vault.asRoot('POST', 'sys/seal');
+
+      expect(await readiness()).toMatchObject([
+        200,
+        {
+          status: 'degraded',
+          details: {
+            postgres: { status: 'up' },
+            vault: { status: 'degraded', message: 'unavailable' },
+          },
+        },
+      ]);
+      const apiKey = await issue('platform_A');
+      expect((await get('/test/platform', `Bearer ${apiKey}`)).status).toBe(
+        200,
+      );
+
+      await core.vault.unseal();
+      expect(await readiness()).toMatchObject([200, { status: 'ok' }]);
+    });
+
+    it('завис: ready відповідає 200 за секунду, а не чекає весь таймаут Vault', async () => {
+      const signalVault = (signal: string) =>
+        core.vault.exec('sh', '-c', `kill -${signal} $(pidof vault)`);
+      await signalVault('STOP');
+
+      const startedAt = Date.now();
+      const result = await readiness();
+      const elapsedMs = Date.now() - startedAt;
+      await signalVault('CONT');
+
+      expect(result).toMatchObject([200, { status: 'degraded' }]);
+      expect(elapsedMs).toBeLessThan(1_800); // таймаут самого Vault – 2000
+    });
+  });
+
   describe('API-ключ', () => {
     it('визначає платформу: кожен ключ – свою', async () => {
       const a = await get(

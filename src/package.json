@@ -7,7 +7,9 @@
     "infra:down": "docker compose -f infra/compose/compose.yaml down",
     "infra:reset": "docker compose -f infra/compose/compose.yaml down -v",
     "infra:ps": "docker compose -f infra/compose/compose.yaml ps",
-    "infra:logs": "docker compose -f infra/compose/compose.yaml logs -f"
+    "infra:logs": "docker compose -f infra/compose/compose.yaml logs -f",
+    "vault:init": "docker compose -f infra/compose/compose.yaml exec vault sh /vault/setup/init.sh",
+    "vault:credentials": "docker compose -f infra/compose/compose.yaml exec vault sh /vault/setup/issue-credentials.sh core-api onboarding-service"
   },
   "private": true,
   "devDependencies": {

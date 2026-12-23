@@ -10,6 +10,7 @@ import {
   type CoreTestDatabase,
   startCoreDatabase,
 } from '@pfaas/core-db/testing';
+import { startVault, type VaultTestServer } from '@pfaas/key-store/testing';
 import { GenericContainer, type StartedTestContainer } from 'testcontainers';
 import { AppModule } from '../app/app.module';
 
@@ -17,6 +18,7 @@ export interface CoreApiTestApp {
   readonly app: INestApplication;
   readonly database: CoreTestDatabase;
   readonly redis: StartedTestContainer;
+  readonly vault: VaultTestServer;
   /** Видає ключ так, як це робить onboarding-service */
   issue(platformId: string): Promise<string>;
   revoke(apiKey: string): Promise<void>;
@@ -31,14 +33,15 @@ export function startRedis(): Promise<StartedTestContainer> {
     .start();
 }
 
-/** Цілий core-api зі справжніми PostgreSQL і Redis та платформами platform_A і platform_B */
+/** Цілий core-api зі справжніми PostgreSQL, Redis і Vault та платформами platform_A і platform_B */
 export async function startCoreApi(options: {
   controllers: Type[];
   limits: { platform: number; public: number; badKey: number };
 }): Promise<CoreApiTestApp> {
-  const [database, redis] = await Promise.all([
+  const [database, redis, vault] = await Promise.all([
     startCoreDatabase(),
     startRedis(),
+    startVault(),
   ]);
   const owner = await database.connect('core_owner');
   await owner.runMigrations({ transaction: 'each' });
@@ -58,6 +61,7 @@ export async function startCoreApi(options: {
     RATE_LIMIT_PLATFORM_PER_SECOND: String(options.limits.platform),
     RATE_LIMIT_PUBLIC_PER_MINUTE: String(options.limits.public),
     RATE_LIMIT_BAD_KEY_PER_MINUTE: String(options.limits.badKey),
+    ...(await vault.envFor('core-api')),
   });
 
   const moduleRef = await Test.createTestingModule({
@@ -74,6 +78,7 @@ export async function startCoreApi(options: {
     app,
     database,
     redis,
+    vault,
     async issue(platformId) {
       const apiKey = generateApiKey();
       await apiKeys.insert({
@@ -92,7 +97,7 @@ export async function startCoreApi(options: {
     get: (path, headers = {}) => fetch(baseUrl + path, { headers }),
     async stop() {
       await app.close();
-      await Promise.all([database.stop(), redis.stop()]);
+      await Promise.all([database.stop(), redis.stop(), vault.stop()]);
     },
   };
 }

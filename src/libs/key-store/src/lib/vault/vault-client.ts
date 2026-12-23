@@ -6,8 +6,9 @@ import { type VaultConfig } from './vault-config';
 const RETRY_LOGIN_MS = 5_000;
 
 /**
- * Vault відхилив role_id / secret_id – стільки не пробуємо знову. Після 5 хибних спроб за
- * 15 хвилин Vault блокує всю роль, і репліки з правильним secret_id теж не змогли б увійти
+ * Vault відхилив role_id / secret_id – стільки не пробуємо знову: вони прочитані на старті,
+ * тож повтор нічого не дасть. А у Vault, де блокування не вимкнено (infra/vault/init.sh це
+ * робить), 5 хибних спроб зупинили б і репліки з правильним secret_id
  */
 const REJECTED_PAUSE_MS = 5 * 60_000;
 const CREDENTIALS_REJECTED =

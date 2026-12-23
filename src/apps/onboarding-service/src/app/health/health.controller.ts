@@ -2,8 +2,12 @@ import { Controller, Get } from '@nestjs/common';
 import {
   HealthCheck,
   HealthCheckService,
+  HealthIndicatorService,
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
+import { KeyStoreHealth } from '@pfaas/key-store';
+
+const HEALTH_TIMEOUT_MS = 1_000;
 
 /**
  * Health-check ендпоінти (11 §9).
@@ -16,6 +20,8 @@ export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
     private readonly database: TypeOrmHealthIndicator,
+    private readonly indicators: HealthIndicatorService,
+    private readonly keyStore: KeyStoreHealth,
   ) {}
 
   /** Процес живий. Використовує оркестратор: не відповідає - перезапустити. */
@@ -27,11 +33,26 @@ export class HealthController {
     return this.health.check([]);
   }
 
-  /** Готовий приймати трафік. Використовує балансувальник: 503 - не слати запити. */
+  /**
+   * Готовий до роботи. На відміну від core-api, без Vault – 503: створити чи
+   * сертифікувати ключ платформи тоді неможливо
+   */
   @Get('ready')
   @HealthCheck()
   ready() {
-    // Згодом ще й Vault: без нього не створити й не сертифікувати ключ платформи
-    return this.health.check([() => this.database.pingCheck('postgres')]);
+    return this.health.check([
+      () => this.database.pingCheck('postgres'),
+      () =>
+        this.indicators
+          .check('vault')
+          .attempt(() => this.assertVaultIsHealthy())
+          .withTimeout(HEALTH_TIMEOUT_MS),
+    ]);
+  }
+
+  private async assertVaultIsHealthy(): Promise<void> {
+    if (!(await this.keyStore.isHealthy())) {
+      throw new Error('unavailable');
+    }
   }
 }

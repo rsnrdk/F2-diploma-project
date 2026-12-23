@@ -61,7 +61,7 @@
         "default",
         "^production",
         "{workspaceRoot}/infra/postgres/init/**/*",
-        "{workspaceRoot}/infra/vault/policies/**/*",
+        "{workspaceRoot}/infra/vault/**/*",
         "{workspaceRoot}/jest.preset.js",
         {
           "externalDependencies": [

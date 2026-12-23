@@ -5,6 +5,7 @@ import {
   type CoreTestDatabase,
   startCoreDatabase,
 } from '@pfaas/core-db/testing';
+import { startVault, type VaultTestServer } from '@pfaas/key-store/testing';
 import type { DataSource } from 'typeorm';
 import {
   ApiKeyNotFoundError,
@@ -13,15 +14,16 @@ import {
 import { ApiKeysService } from './api-keys/api-keys.service';
 import { AppModule } from './app.module';
 
-describe('onboarding-service зі справжньою базою', () => {
+describe('onboarding-service зі справжніми базою і Vault', () => {
   let database: CoreTestDatabase;
+  let vault: VaultTestServer;
   let owner: DataSource;
   let app: INestApplication;
   let baseUrl: string;
   let apiKeys: ApiKeysService;
 
   beforeAll(async () => {
-    database = await startCoreDatabase();
+    [database, vault] = await Promise.all([startCoreDatabase(), startVault()]);
     owner = await database.connect('core_owner');
     await owner.runMigrations({ transaction: 'each' });
     await owner.getRepository(PlatformEntity).insert([
@@ -34,6 +36,7 @@ describe('onboarding-service зі справжньою базою', () => {
     process.env['CORE_DB_HOST'] = host;
     process.env['CORE_DB_PORT'] = String(port);
     process.env['ONBOARDING_DB_PASSWORD'] = password;
+    Object.assign(process.env, await vault.envFor('onboarding-service'));
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -46,7 +49,7 @@ describe('onboarding-service зі справжньою базою', () => {
 
   afterAll(async () => {
     await app?.close();
-    await database?.stop();
+    await Promise.all([database?.stop(), vault?.stop()]);
   }, 60_000);
 
   it.each(['/health/live', '/health/ready'])(
@@ -60,6 +63,20 @@ describe('onboarding-service зі справжньою базою', () => {
       await expect(response.json()).resolves.toMatchObject({ status: 'ok' });
     },
   );
+
+  it('Vault запечатаний: ready 503, live 200', async () => {
+    await vault.asRoot('POST', 'sys/seal');
+
+    const ready = await fetch(`${baseUrl}/health/ready`);
+    expect(ready.status).toBe(503);
+    await expect(ready.json()).resolves.toMatchObject({
+      details: { postgres: { status: 'up' }, vault: { status: 'down' } },
+    });
+    expect((await fetch(`${baseUrl}/health/live`)).status).toBe(200);
+
+    await vault.unseal();
+    expect((await fetch(`${baseUrl}/health/ready`)).status).toBe(200);
+  });
 
   describe('ApiKeysService', () => {
     it('видає ключ, а в базі лишає тільки його хеш', async () => {

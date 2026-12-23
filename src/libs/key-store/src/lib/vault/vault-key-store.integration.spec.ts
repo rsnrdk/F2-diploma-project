@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -168,23 +167,6 @@ describe('Vault Transit', () => {
     expect(new Set(signatures).size).toBe(1); // Ed25519 детермінований
   });
 
-  it('хибний secret_id однієї репліки не блокує роль для інших', async () => {
-    const config = await vault.configFor('core-api');
-    const broken = new VaultClient({ ...config, secretId: randomUUID() });
-    clients.push(broken);
-    await broken.connect();
-    for (let i = 0; i < 20; i += 1) {
-      await expect(broken.request('GET', 'x')).rejects.toBeInstanceOf(
-        KeyStoreUnavailableError,
-      );
-    }
-
-    const healthy = new VaultClient(config);
-    clients.push(healthy);
-    await healthy.connect();
-    await expect(healthy.isHealthy()).resolves.toBe(true);
-  });
-
   it('запечатаний Vault – не готовий і 503, після розпечатування працює без перезапуску', async () => {
     await onboarding.createSigningKey(KEY);
     await expect(coreApi.isHealthy()).resolves.toBe(true);
@@ -202,20 +184,15 @@ describe('Vault Transit', () => {
 });
 
 describe('VaultModule', () => {
-  const start = async (service: VaultService, prefix: string) => {
-    const config = await vault.configFor(service);
-    Object.assign(process.env, {
-      VAULT_ADDR: config.address,
-      [`${prefix}_VAULT_ROLE_ID`]: config.roleId,
-      [`${prefix}_VAULT_SECRET_ID`]: config.secretId,
-    });
+  const start = async (service: VaultService) => {
+    Object.assign(process.env, await vault.envFor(service));
     return Test.createTestingModule({
       imports: [VaultModule.forRoot(service)],
     }).compile();
   };
 
   it('core-api отримує підпис і шифрування seed, але не створення ключів', async () => {
-    const app = await start('core-api', 'CORE_API');
+    const app = await start('core-api');
     // Готовий одразу після старту, ще до першого запиту
     await expect(app.get(KeyStoreHealth).isHealthy()).resolves.toBe(true);
     const ciphertext = await app.get(SeedCipherPort).encryptSeed(SERVER_SEED);
@@ -227,7 +204,7 @@ describe('VaultModule', () => {
   });
 
   it('onboarding-service отримує створення ключів, але не seed', async () => {
-    const app = await start('onboarding-service', 'ONBOARDING');
+    const app = await start('onboarding-service');
 
     await expect(
       app.get(KeyProvisioningPort).createSigningKey(KEY),
