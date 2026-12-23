@@ -4,7 +4,8 @@
 #
 # Потрібні VAULT_ADDR і токен адміністратора у VAULT_TOKEN. Vault має бути розпечатаний.
 # Повторний запуск безпечний: ключі лишаються ті самі, а політики й ролі повертаються до
-# стану з цього репозиторію. Секретів не друкує, їх видає issue-credentials.sh
+# стану з цього репозиторію. Секретів не друкує, їх видає issue-credentials.sh.
+# Останній рядок – публічний root-ключ, якір довіри верифікаторів (07 §2)
 set -eu
 cd "$(dirname "$0")"
 
@@ -46,4 +47,10 @@ for service in core-api onboarding-service; do
     token_policies="$service" token_ttl=1h token_max_ttl=4h
 done
 
+# Перша версія ключа: саме нею підписує VaultKeyStore, навіть якщо хтось виконає rotate
+root_public_key=$(vault read -format=json transit/keys/root_signing_key |
+  sed -n 's/^ *"public_key": "\(.*\)".*/\1/p' | head -n 1 | base64 -d | xxd -p -c 32)
+[ ${#root_public_key} = 64 ] || fail 'cannot read the public root key'
+
 echo 'Vault is configured'
+echo "PFAAS_ROOT_PUBLIC_KEY=$root_public_key"

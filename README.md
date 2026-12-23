@@ -72,11 +72,11 @@ Copy-Item infra/compose/.env.example infra/compose/.env       # PowerShell
 ```sh
 npm run infra:up
 npx nx run core-migrate:run     # таблиці бази core
-npm run vault:init              # ключі, політики й аудит-лог Vault
+npm run vault:init              # ключі, політики й аудит-лог Vault; надрукує PFAAS_ROOT_PUBLIC_KEY=...
 npm run vault:credentials       # надрукує чотири рядки CORE_API_VAULT_... та ONBOARDING_VAULT_...
 ```
 
-Перенесіть ці чотири рядки в `infra/compose/.env` замість порожніх і запустіть застосунок:
+Перенесіть усі п'ять рядків у `infra/compose/.env` замість порожніх і запустіть застосунок:
 
 ```sh
 npx nx serve core-api
@@ -142,6 +142,19 @@ npx nx run core-migrate:run
 
 Локальний Vault зберігає дані в томі й розпечатує себе сам (`infra/vault/local`). Ключ
 розпечатування при цьому лежить поруч із даними, тому **такий запуск – лише для розробки**.
+
+### Root-ключ
+
+Публічний root-ключ PFaaS – якір довіри: ним верифікатор перевіряє сертифікати ключів платформ, а
+отже й усі результати. Його **не завантажують з API**: зламаний сервер віддав би свій. Він вшитий у
+верифікатори й опублікований тут, щоб вшите значення можна було звірити.
+
+| Оточення   | `PFAAS_ROOT_PUBLIC_KEY`                             |
+| ---------- | --------------------------------------------------- |
+| Демо-стенд | з'явиться разом зі стендом                          |
+| Локальне   | свій у кожного: останній рядок `npm run vault:init` |
+
+Як вшити його у верифікатор – [`libs/crypto-core`](src/libs/crypto-core/README.md).
 
 ## Застосунки
 

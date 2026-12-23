@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
+import { parseRootPublicKey } from '@pfaas/crypto-core';
 import { GenericContainer, Wait } from 'testcontainers';
-import { ROOT_SIGNING_KEY_ID } from '../lib/key-ids';
 import { type VaultConfig, type VaultService } from '../lib/vault/vault-config';
 
 // Та сама версія, що й в infra/compose/compose.yaml
@@ -14,7 +14,7 @@ const SETUP = join(__dirname, '../../../../infra/vault');
 type VaultJson = any; // відповіді Vault у тестах читаємо без опису типів
 
 export interface VaultTestServer {
-  /** Публічна частина root-ключа PFaaS, 32 байти */
+  /** Публічна частина root-ключа PFaaS, 32 байти: та, що надрукував init.sh */
   readonly rootPublicKey: Uint8Array;
   /** Змінні оточення, з якими сервіс під'єднається до цього Vault. secret_id щоразу новий */
   envFor(service: VaultService): Promise<Record<string, string>>;
@@ -76,11 +76,10 @@ export async function startVault(): Promise<VaultTestServer> {
       await exec('sh', '/vault/setup/issue-credentials.sh', service),
     ) as Record<string, string>;
 
-  await exec('sh', '/vault/setup/init.sh');
-  const rootKey = await asRoot('GET', `transit/keys/${ROOT_SIGNING_KEY_ID}`);
+  const settings = parseEnv(await exec('sh', '/vault/setup/init.sh'));
 
   return {
-    rootPublicKey: Buffer.from(rootKey.keys['1'].public_key, 'base64'),
+    rootPublicKey: parseRootPublicKey(settings['PFAAS_ROOT_PUBLIC_KEY']),
     asRoot,
     exec,
     envFor: async (service) => ({

@@ -1,10 +1,31 @@
 # crypto-core
 
-This library was generated with [Nx](https://nx.dev).
+Уся криптографія PFaaS і перевірка результатів: чистий TypeScript, однаковий у Node і браузері.
+Її використовують і сервер, і верифікатори.
 
-## Running unit tests
+```bash
+npx nx test crypto-core
+```
 
-Run `nx test crypto-core` to execute the unit tests via [Jest](https://jestjs.io).
+## Root-ключ
+
+`rootPublicKey()` повертає якір довіри – публічний root-ключ PFaaS (`07` §2). Значення береться з
+`PFAAS_ROOT_PUBLIC_KEY` (64 hex-символи):
+
+- **серверні застосунки** читають змінну під час запуску;
+- **верифікатори** (браузер, CLI) отримують ключ під час збірки: збірник замінює вираз
+  `process.env.PFAAS_ROOT_PUBLIC_KEY` на сам ключ.
+
+Приклад для Vite (для webpack те саме робить `DefinePlugin`):
+
+```ts
+define: {
+  'process.env.PFAAS_ROOT_PUBLIC_KEY': JSON.stringify(process.env.PFAAS_ROOT_PUBLIC_KEY),
+}
+```
+
+Цілі `build` такого застосунку потрібен `"inputs": [..., { "env": "PFAAS_ROOT_PUBLIC_KEY" }]`.
+Інакше після зміни ключа Nx візьме з кешу стару збірку зі старим ключем.
 
 ## Тести в браузерах
 

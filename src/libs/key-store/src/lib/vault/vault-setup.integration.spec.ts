@@ -234,6 +234,18 @@ describe('infra/vault', () => {
     await expect(logIn({ ...config, address })).resolves.toBe(200);
   }, 60_000);
 
+  it('init.sh друкує публічний root-ключ у hex, і після rotate – той самий', async () => {
+    const [rootKey] = await pfaasKeys();
+    const hex = Buffer.from(rootKey.keys['1'].public_key, 'base64').toString(
+      'hex',
+    );
+    const lastLine = `\nPFAAS_ROOT_PUBLIC_KEY=${hex}\n`;
+    expect((await vault.exec(...INIT)).endsWith(lastLine)).toBe(true);
+
+    await vault.asRoot('POST', 'transit/keys/root_signing_key/rotate');
+    expect((await vault.exec(...INIT)).endsWith(lastLine)).toBe(true);
+  });
+
   // Останнім: дозвіл на вивантаження у Vault уже не забрати
   it('root-ключ можна вивантажити – init.sh зупиняється з помилкою', async () => {
     await vault.asRoot('POST', 'transit/keys/root_signing_key/config', {
