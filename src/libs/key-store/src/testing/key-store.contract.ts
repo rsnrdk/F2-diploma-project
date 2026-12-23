@@ -53,8 +53,8 @@ function corrupt(ciphertext: string, offset: number): string {
 
 /**
  * Контракт портів сховища ключів: однаковий для всіх реалізацій.
- * InMemoryKeyStore проходить його зараз, Vault – у кроці 5 Ф2. Якщо обидві проходять ті самі
- * тести, то сервіси, перевірені на пам'яті, поводитимуться так само і з Vault
+ * InMemoryKeyStore проходить його в модульних тестах, Vault – в інтеграційних. Обидві проходять
+ * ті самі тести, тож сервіси, перевірені на пам'яті, поводитимуться так само і з Vault
  */
 export function describeKeyStoreContract(
   implementation: string,

@@ -67,7 +67,7 @@ jobs:
       - name: Lint, typecheck, test, build
         run: npx nx run-many -t lint typecheck test build
 
-  # 3. Тести зі справжніми залежностями: PostgreSQL у тимчасових контейнерах (Testcontainers).
+  # 3. Тести зі справжніми PostgreSQL, Redis і Vault у тимчасових контейнерах (Testcontainers).
   # Docker на ubuntu-latest уже встановлено
   integration-tests:
     name: Integration tests (PostgreSQL)

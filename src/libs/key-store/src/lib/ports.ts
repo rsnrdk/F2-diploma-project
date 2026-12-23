@@ -4,7 +4,7 @@
  * Абстрактні класи, а не interface: інтерфейс після компіляції зникає, а клас лишається
  * і сам є токеном для DI NestJS: { provide: SigningPort, useClass: ... }.
  *
- * Портів три, бо права різні (10 §8): core-api не отримує KeyProvisioningPort і не може
+ * Порти розділено за правами (10 §8): core-api не отримує KeyProvisioningPort і не може
  * створити ключ, onboarding-service не отримує SeedCipherPort і не бачить seed'ів.
  *
  * Помилки всіх методів – у errors.ts
@@ -53,4 +53,10 @@ export abstract class KeyProvisioningPort {
    * «ключ створено» і «сертифікат збережено в БД» назавжди заблокував би цей keyId
    */
   abstract createSigningKey(keyId: string): Promise<string>;
+}
+
+/** Стан сховища – для GET /health/ready (10 §9, 11 §9) */
+export abstract class KeyStoreHealth {
+  /** Чи виконає сховище наступну операцію. Винятків не кидає */
+  abstract isHealthy(): Promise<boolean>;
 }

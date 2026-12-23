@@ -19,6 +19,7 @@ import {
 import { assertHash, assertServerSeed } from '../lib/input';
 import {
   type KeyProvisioningPort,
+  type KeyStoreHealth,
   type SeedCipherPort,
   type SigningPort,
 } from '../lib/ports';
@@ -43,7 +44,7 @@ const CIPHERTEXT_PREFIX = 'memory:v1:';
  * там потрібен Vault (хоча б у dev-режимі).
  */
 export class InMemoryKeyStore
-  implements SigningPort, SeedCipherPort, KeyProvisioningPort
+  implements SigningPort, SeedCipherPort, KeyProvisioningPort, KeyStoreHealth
 {
   /** true – кожен виклик падає, ніби Vault недоступний: так тестуються 503 і ROLLBACK */
   unavailable = false;
@@ -118,6 +119,10 @@ export class InMemoryKeyStore
       // Причину не уточнюємо: для коду вище будь-який збій означає пошкоджені дані
       throw new SeedDecryptionError('server seed ciphertext is corrupted');
     }
+  }
+
+  async isHealthy(): Promise<boolean> {
+    return !this.unavailable;
   }
 
   #open(ciphertext: string): Buffer {

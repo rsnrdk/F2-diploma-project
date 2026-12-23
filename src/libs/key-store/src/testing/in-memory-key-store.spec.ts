@@ -25,7 +25,9 @@ describe('InMemoryKeyStore', () => {
     const publicKey = await store.createSigningKey(KEY);
     const ciphertext = await store.encryptSeed(SERVER_SEED);
 
+    await expect(store.isHealthy()).resolves.toBe(true);
     store.unavailable = true;
+    await expect(store.isHealthy()).resolves.toBe(false);
     for (const call of [
       () => store.createSigningKey(KEY),
       () => store.sign(KEY, hash),

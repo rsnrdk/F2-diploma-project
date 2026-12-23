@@ -17,7 +17,7 @@ src/                 Nx-монорепозиторій – увесь код
 ├── apps/            застосунки (NestJS)
 ├── libs/            бібліотеки, які імпортують застосунки
 ├── tools/           утиліти командного рядка
-└── infra/           docker compose, nginx, ініціалізація PostgreSQL
+└── infra/           docker compose, nginx, ініціалізація PostgreSQL, політики Vault
 ```
 
 ### Застосунки
@@ -186,7 +186,7 @@ npx nx run-many -t lint typecheck test build    # усе, що перевіря�
 npx nx format:check --all                       # форматування (Prettier)
 npx nx format:write                             # виправити форматування
 npx nx test logging                             # тести одного проєкту
-npx nx run-many -t test-integration             # тести зі справжнім PostgreSQL (потрібен Docker)
+npx nx run-many -t test-integration             # тести зі справжніми PostgreSQL, Redis і Vault (потрібен Docker)
 npx nx affected -t lint test build              # лише те, що змінилось відносно main
 npx nx graph                                    # граф залежностей між проєктами
 ```
@@ -200,5 +200,6 @@ npx nx graph                                    # граф залежносте�
 
 - **Secrets scan (gitleaks)** – пошук паролів, токенів і ключів в усій історії git;
 - **Format, lint, typecheck, test, build** – ті самі перевірки, що й локально;
-- **Integration tests (PostgreSQL)** – тести зі справжньою базою в тимчасовому контейнері;
+- **Integration tests (PostgreSQL)** – тести зі справжніми PostgreSQL, Redis і Vault у тимчасових
+  контейнерах;
 - **crypto-core in browsers** – тести `crypto-core` у Chromium, Firefox і WebKit.
