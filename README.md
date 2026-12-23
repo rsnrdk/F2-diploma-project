@@ -140,6 +140,9 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 Усі маршрути `core-api`, крім позначених `@Public()`, вимагають API-ключ платформи:
 `Authorization: Bearer pfaas_...`.
 
+Забагато запитів – `429 RATE_LIMITED` із заголовком `Retry-After`. Лічильники лежать у
+`redis-core`; якщо він недоступний, `core-api` працює далі й рахує в пам'яті.
+
 ### Конфігурація
 
 | Файл                     | Хто читає                                                                        | У git                       |
@@ -156,6 +159,11 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 | `DRAWS_API_PORT`                               | `3100`                      | Порт `draws-api`                                                |
 | `DRAWS_WORKER_PORT`                            | `3101`                      | Порт `draws-worker`                                             |
 | `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core` | База ядра. Паролі ролей – в `infra/compose/.env`                |
+| `CORE_REDIS_HOST`, `CORE_REDIS_PORT`           | `127.0.0.1`, `6379`         | `redis-core`: лічильники запитів                                |
+| `RATE_LIMIT_PLATFORM_PER_SECOND`               | `100`                       | Запитів за секунду на платформу                                 |
+| `RATE_LIMIT_PUBLIC_PER_MINUTE`                 | `60`                        | Запитів за хвилину на IP, публічні маршрути                     |
+| `RATE_LIMIT_BAD_KEY_PER_MINUTE`                | `20`                        | Запитів за хвилину на IP з неправильним API-ключем              |
+| `TRUSTED_PROXIES`                              | `loopback`                  | Адреси проксі, яким `core-api` вірить у `X-Forwarded-For`       |
 | `LOG_LEVEL`                                    | `info`                      | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
 
 ### Логи

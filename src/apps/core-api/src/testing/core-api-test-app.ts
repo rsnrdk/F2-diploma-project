@@ -1,0 +1,98 @@
+import type { INestApplication, Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  ApiKeyEntity,
+  generateApiKey,
+  hashApiKey,
+  PlatformEntity,
+} from '@pfaas/core-db';
+import {
+  type CoreTestDatabase,
+  startCoreDatabase,
+} from '@pfaas/core-db/testing';
+import { GenericContainer, type StartedTestContainer } from 'testcontainers';
+import { AppModule } from '../app/app.module';
+
+export interface CoreApiTestApp {
+  readonly app: INestApplication;
+  readonly database: CoreTestDatabase;
+  readonly redis: StartedTestContainer;
+  /** Видає ключ так, як це робить onboarding-service */
+  issue(platformId: string): Promise<string>;
+  revoke(apiKey: string): Promise<void>;
+  get(path: string, headers?: Record<string, string>): Promise<Response>;
+  stop(): Promise<void>;
+}
+
+/** Та сама версія, що в infra/compose */
+export function startRedis(): Promise<StartedTestContainer> {
+  return new GenericContainer('redis:8.12-alpine')
+    .withExposedPorts(6379)
+    .start();
+}
+
+/** Цілий core-api зі справжніми PostgreSQL і Redis та платформами platform_A і platform_B */
+export async function startCoreApi(options: {
+  controllers: Type[];
+  limits: { platform: number; public: number; badKey: number };
+}): Promise<CoreApiTestApp> {
+  const [database, redis] = await Promise.all([
+    startCoreDatabase(),
+    startRedis(),
+  ]);
+  const owner = await database.connect('core_owner');
+  await owner.runMigrations({ transaction: 'each' });
+  const onboarding = await database.connect('onboarding');
+  await onboarding.getRepository(PlatformEntity).insert([
+    { platformId: 'platform_A', name: 'A' },
+    { platformId: 'platform_B', name: 'B' },
+  ]);
+
+  const { host, port, password } = database.connection('core_api');
+  Object.assign(process.env, {
+    CORE_DB_HOST: host,
+    CORE_DB_PORT: String(port),
+    CORE_API_DB_PASSWORD: password,
+    CORE_REDIS_HOST: redis.getHost(),
+    CORE_REDIS_PORT: String(redis.getMappedPort(6379)),
+    RATE_LIMIT_PLATFORM_PER_SECOND: String(options.limits.platform),
+    RATE_LIMIT_PUBLIC_PER_MINUTE: String(options.limits.public),
+    RATE_LIMIT_BAD_KEY_PER_MINUTE: String(options.limits.badKey),
+  });
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers: options.controllers,
+  }).compile();
+  const app = moduleRef.createNestApplication();
+  await app.listen(0, '127.0.0.1');
+  const baseUrl = await app.getUrl();
+
+  const apiKeys = onboarding.getRepository(ApiKeyEntity);
+  const keyHash = (apiKey: string) => hashApiKey(apiKey) as string;
+  return {
+    app,
+    database,
+    redis,
+    async issue(platformId) {
+      const apiKey = generateApiKey();
+      await apiKeys.insert({
+        platformId,
+        label: 'test',
+        keyHash: keyHash(apiKey),
+      });
+      return apiKey;
+    },
+    async revoke(apiKey) {
+      await apiKeys.update(
+        { keyHash: keyHash(apiKey) },
+        { revokedAt: () => 'now()' },
+      );
+    },
+    get: (path, headers = {}) => fetch(baseUrl + path, { headers }),
+    async stop() {
+      await app.close();
+      await Promise.all([database.stop(), redis.stop()]);
+    },
+  };
+}

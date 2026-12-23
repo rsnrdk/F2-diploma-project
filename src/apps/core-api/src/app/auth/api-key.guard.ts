@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ApiKeyEntity, hashApiKey } from '@pfaas/core-db';
 import type { Request, Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
+import { BadKeyLimit } from '../rate-limit/bad-key-limit';
 import { IS_PUBLIC } from './public.decorator';
 
 /** Запит, який пройшов ApiKeyGuard */
@@ -22,15 +23,23 @@ const BEARER = /^Bearer +(\S+)$/i;
 /**
  * Перевіряє API-ключ і визначає за ним платформу (04, 05 крок 2).
  *
- * Діє на всі маршрути (APP_GUARD в auth.module.ts), крім @Public().
- * Кешу немає навмисно: відкликаний ключ перестає діяти з наступного ж запиту
+ * Діє на всі маршрути (APP_GUARD в app.module.ts), крім @Public().
+ * Ключ щоразу шукається в базі: відкликаний перестає діяти з наступного ж запиту
  */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
+  /**
+   * Хеші ключів, які вже спрацювали в цій репліці. Доступу вони не дають, лише звільняють
+   * від ліміту невдалих спроб: інакше сервер зі старим, відкликаним ключем заблокував би
+   * решту серверів платформи, що виходять в інтернет з тієї самої адреси
+   */
+  private readonly provenKeys = new Set<string>();
+
   constructor(
     private readonly reflector: Reflector,
     @InjectRepository(ApiKeyEntity)
     private readonly apiKeys: Repository<ApiKeyEntity>,
+    private readonly badKeyLimit: BadKeyLimit,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -44,8 +53,15 @@ export class ApiKeyGuard implements CanActivate {
 
     const http = context.switchToHttp();
     const request = http.getRequest<AuthenticatedRequest>();
-    const platformId = await this.findPlatform(request.headers.authorization);
+    const keyHash = readKeyHash(request.headers.authorization);
+    if (keyHash === null || !this.provenKeys.has(keyHash)) {
+      await this.badKeyLimit.assertAllowed(context);
+    }
+
+    const platformId =
+      keyHash === null ? null : await this.findPlatform(keyHash);
     if (platformId === null) {
+      await this.badKeyLimit.countFailure(context);
       http.getResponse<Response>().setHeader('WWW-Authenticate', 'Bearer');
       // Одна відповідь на всі випадки: чи ключ невідомий, чи відкликаний – не кажемо
       throw new UnauthorizedException('Invalid API key');
@@ -55,19 +71,22 @@ export class ApiKeyGuard implements CanActivate {
     return true;
   }
 
-  private async findPlatform(
-    authorization: string | undefined,
-  ): Promise<string | null> {
-    const apiKey = BEARER.exec(authorization ?? '')?.[1];
-    const keyHash = apiKey === undefined ? null : hashApiKey(apiKey);
-    if (keyHash === null) {
-      return null; // не наш формат – базу не турбуємо
-    }
-
+  private async findPlatform(keyHash: string): Promise<string | null> {
     const found = await this.apiKeys.findOneBy({
       keyHash,
       revokedAt: IsNull(),
     });
-    return found?.platformId ?? null;
+    if (found === null) {
+      this.provenKeys.delete(keyHash);
+      return null;
+    }
+    this.provenKeys.add(keyHash);
+    return found.platformId;
   }
+}
+
+/** Хеш ключа із заголовка Authorization. null – ключа немає або він не нашого формату */
+function readKeyHash(authorization: string | undefined): string | null {
+  const apiKey = BEARER.exec(authorization ?? '')?.[1];
+  return apiKey === undefined ? null : hashApiKey(apiKey);
 }

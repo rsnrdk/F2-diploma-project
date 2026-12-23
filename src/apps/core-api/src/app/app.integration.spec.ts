@@ -1,17 +1,9 @@
-import { Controller, Get, type INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Controller, Get } from '@nestjs/common';
+import { generateApiKey, hashApiKey } from '@pfaas/core-db';
 import {
-  ApiKeyEntity,
-  generateApiKey,
-  hashApiKey,
-  PlatformEntity,
-} from '@pfaas/core-db';
-import {
-  type CoreTestDatabase,
-  startCoreDatabase,
-} from '@pfaas/core-db/testing';
-import type { DataSource } from 'typeorm';
-import { AppModule } from './app.module';
+  type CoreApiTestApp,
+  startCoreApi,
+} from '../testing/core-api-test-app';
 import { PlatformId } from './auth/platform-id.decorator';
 import { Public } from './auth/public.decorator';
 
@@ -38,62 +30,23 @@ class TestController {
 }
 
 describe('core-api зі справжньою базою', () => {
-  let database: CoreTestDatabase;
-  let onboarding: DataSource;
-  let app: INestApplication;
-  let baseUrl: string;
+  let core: CoreApiTestApp;
 
-  /** Видає ключ так, як це робить onboarding-service */
-  async function issue(platformId: string): Promise<string> {
-    const apiKey = generateApiKey();
-    await onboarding.getRepository(ApiKeyEntity).insert({
-      platformId,
-      label: 'test',
-      keyHash: hashApiKey(apiKey) as string,
-    });
-    return apiKey;
-  }
-
-  const revoke = (apiKey: string) =>
-    onboarding
-      .getRepository(ApiKeyEntity)
-      .update(
-        { keyHash: hashApiKey(apiKey) as string },
-        { revokedAt: () => 'now()' },
-      );
-
+  const issue = (platformId: string) => core.issue(platformId);
+  const revoke = (apiKey: string) => core.revoke(apiKey);
   const get = (path: string, authorization?: string) =>
-    fetch(baseUrl + path, {
-      headers: authorization === undefined ? {} : { authorization },
-    });
+    core.get(path, authorization === undefined ? {} : { authorization });
 
   beforeAll(async () => {
-    database = await startCoreDatabase();
-    const owner = await database.connect('core_owner');
-    await owner.runMigrations({ transaction: 'each' });
-    onboarding = await database.connect('onboarding');
-    await onboarding.getRepository(PlatformEntity).insert([
-      { platformId: 'platform_A', name: 'A' },
-      { platformId: 'platform_B', name: 'B' },
-    ]);
-
-    const { host, port, password } = database.connection('core_api');
-    process.env['CORE_DB_HOST'] = host;
-    process.env['CORE_DB_PORT'] = String(port);
-    process.env['CORE_API_DB_PASSWORD'] = password;
-
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
+    core = await startCoreApi({
       controllers: [TestController],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.listen(0, '127.0.0.1');
-    baseUrl = await app.getUrl();
+      // Ліміти тут не заважають, їх перевіряє rate-limit.integration.spec.ts
+      limits: { platform: 1000, public: 1000, badKey: 1000 },
+    });
   }, 180_000);
 
   afterAll(async () => {
-    await app?.close();
-    await database?.stop();
+    await core?.stop();
   }, 60_000);
 
   describe('health', () => {
@@ -190,7 +143,7 @@ describe('core-api зі справжньою базою', () => {
   // Останнім: зупиняє базу
   it('база недоступна: ready 503, live 200, правильний ключ – 500, а не 401', async () => {
     const valid = `Bearer ${await issue('platform_A')}`;
-    await database.stop();
+    await core.database.stop();
 
     expect((await get('/health/ready')).status).toBe(503);
     expect((await get('/health/live')).status).toBe(200);

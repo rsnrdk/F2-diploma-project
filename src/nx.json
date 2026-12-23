@@ -67,7 +67,9 @@
             "jest",
             "pg",
             "typeorm",
-            "@testcontainers/postgresql"
+            "@testcontainers/postgresql",
+            "ioredis",
+            "testcontainers"
           ]
         }
       ],

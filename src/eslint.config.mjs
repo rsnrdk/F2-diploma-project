@@ -73,7 +73,12 @@ const eslintConfig = [
   // Код для тестів (сховище ключів у пам'яті, база в контейнері) не має потрапити в робочий
   {
     files: ['**/*.ts'],
-    ignores: ['**/*.spec.ts', '**/*.test.ts', '**/*.contract.ts'],
+    ignores: [
+      '**/*.spec.ts',
+      '**/*.test.ts',
+      '**/*.contract.ts',
+      '**/src/testing/**',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
