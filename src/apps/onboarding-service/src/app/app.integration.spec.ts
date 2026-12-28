@@ -1,88 +1,229 @@
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { hashApiKey, PlatformEntity } from '@pfaas/core-db';
+import { hashApiKey } from '@pfaas/core-db';
 import {
-  type CoreTestDatabase,
-  startCoreDatabase,
-} from '@pfaas/core-db/testing';
-import { startVault, type VaultTestServer } from '@pfaas/key-store/testing';
-import type { DataSource } from 'typeorm';
-import {
-  ApiKeyNotFoundError,
-  PlatformNotFoundError,
-} from './api-keys/api-keys.errors';
+  ADMIN_TOKEN,
+  type OnboardingTestApp,
+  openAndCloseApp,
+  startOnboarding,
+} from '../testing/onboarding-test-app';
 import { ApiKeysService } from './api-keys/api-keys.service';
-import { AppModule } from './app.module';
+import { ApiKeyNotFoundError, PlatformNotFoundError } from './errors';
 
 describe('onboarding-service зі справжніми базою і Vault', () => {
-  let database: CoreTestDatabase;
-  let vault: VaultTestServer;
-  let owner: DataSource;
-  let app: INestApplication;
-  let baseUrl: string;
+  let onboarding: OnboardingTestApp;
   let apiKeys: ApiKeysService;
 
+  const request: OnboardingTestApp['request'] = (...args) =>
+    onboarding.request(...args);
+
   beforeAll(async () => {
-    [database, vault] = await Promise.all([startCoreDatabase(), startVault()]);
-    owner = await database.connect('core_owner');
-    await owner.runMigrations({ transaction: 'each' });
-    await owner.getRepository(PlatformEntity).insert([
-      { platformId: 'platform_A', name: 'A' },
-      { platformId: 'platform_B', name: 'B' },
-      { platformId: 'platform_C', name: 'C' },
-    ]);
-
-    const { host, port, password } = database.connection('onboarding');
-    process.env['CORE_DB_HOST'] = host;
-    process.env['CORE_DB_PORT'] = String(port);
-    process.env['ONBOARDING_DB_PASSWORD'] = password;
-    Object.assign(process.env, await vault.envFor('onboarding-service'));
-
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.listen(0, '127.0.0.1');
-    baseUrl = await app.getUrl();
-    apiKeys = app.get(ApiKeysService);
+    onboarding = await startOnboarding();
+    apiKeys = onboarding.app.get(ApiKeysService);
+    for (const name of ['A', 'B', 'C']) {
+      await request('POST', '/platforms', {
+        platformId: `platform_${name}`,
+        name,
+      });
+    }
   }, 180_000);
 
   afterAll(async () => {
-    await app?.close();
-    await Promise.all([database?.stop(), vault?.stop()]);
+    await onboarding?.stop();
   }, 60_000);
 
   it.each(['/health/live', '/health/ready'])(
-    'GET %s – 200, не кешується, має X-Request-Id',
+    'GET %s – 200 без токена, не кешується, має X-Request-Id',
     async (path) => {
-      const response = await fetch(baseUrl + path);
+      const { status, headers, body } = await request(
+        'GET',
+        path,
+        undefined,
+        {},
+      );
 
-      expect(response.status).toBe(200);
-      expect(response.headers.get('cache-control')).toContain('no-store');
-      expect(response.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
-      await expect(response.json()).resolves.toMatchObject({ status: 'ok' });
+      expect(status).toBe(200);
+      expect(headers.get('cache-control')).toContain('no-store');
+      expect(headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+      expect(body).toMatchObject({ status: 'ok' });
     },
   );
 
   it('Vault запечатаний: ready 503, live 200', async () => {
-    await vault.asRoot('POST', 'sys/seal');
+    await onboarding.vault.asRoot('POST', 'sys/seal');
 
-    const ready = await fetch(`${baseUrl}/health/ready`);
+    const ready = await request('GET', '/health/ready');
     expect(ready.status).toBe(503);
-    await expect(ready.json()).resolves.toMatchObject({
+    expect(ready.body).toMatchObject({
       details: { postgres: { status: 'up' }, vault: { status: 'down' } },
     });
-    expect((await fetch(`${baseUrl}/health/live`)).status).toBe(200);
+    expect((await request('GET', '/health/live')).status).toBe(200);
 
-    await vault.unseal();
-    expect((await fetch(`${baseUrl}/health/ready`)).status).toBe(200);
+    await onboarding.vault.unseal();
+    expect((await request('GET', '/health/ready')).status).toBe(200);
+  });
+
+  describe('токен адміністратора', () => {
+    const uuid = '00000000-0000-7000-8000-000000000000';
+
+    it.each([
+      ['POST', '/platforms'],
+      ['GET', '/platforms'],
+      ['PUT', '/platforms/platform_A/signing-keys/1'],
+      ['GET', '/platforms/platform_A/signing-keys'],
+      ['POST', '/platforms/platform_A/signing-keys/1/revoke'],
+      ['POST', '/platforms/platform_A/api-keys'],
+      ['GET', '/platforms/platform_A/api-keys'],
+      ['POST', `/platforms/platform_A/api-keys/${uuid}/revoke`],
+    ])('%s %s без токена – 401', async (method, path) => {
+      const { status, headers } = await request(method, path, undefined, {});
+
+      expect(status).toBe(401);
+      expect(headers.get('www-authenticate')).toBe('Bearer');
+    });
+
+    it.each([
+      ['хибний', `Bearer ${ADMIN_TOKEN.replace('0', '1')}`],
+      ['лише початок', `Bearer ${ADMIN_TOKEN.slice(0, -1)}`],
+      ['зайвий символ', `Bearer ${ADMIN_TOKEN}x`],
+      ['порожній', 'Bearer '],
+      ['інша схема', `Basic ${ADMIN_TOKEN}`],
+      ['без схеми', ADMIN_TOKEN],
+    ])('%s – 401', async (_, authorization) => {
+      const reply = await request('GET', '/platforms', undefined, {
+        authorization,
+      });
+      expect(reply.status).toBe(401);
+    });
+
+    it('API-ключ платформи адміністратором не робить', async () => {
+      const { apiKey } = await apiKeys.issue('platform_A', 'not admin');
+      const reply = await request('GET', '/platforms', undefined, {
+        authorization: `Bearer ${apiKey}`,
+      });
+      expect(reply.status).toBe(401);
+    });
+
+    it.each(['', 'short', `with space ${ADMIN_TOKEN}`])(
+      'ONBOARDING_ADMIN_TOKEN="%s" – сервіс не стартує',
+      async (token) => {
+        process.env['ONBOARDING_ADMIN_TOKEN'] = token;
+        await expect(openAndCloseApp()).rejects.toThrow(
+          'ONBOARDING_ADMIN_TOKEN',
+        );
+        process.env['ONBOARDING_ADMIN_TOKEN'] = ADMIN_TOKEN;
+      },
+    );
+  });
+
+  describe('платформи', () => {
+    it('створення: політика за замовчуванням, платформа видна у списку', async () => {
+      const { status, body } = await request('POST', '/platforms', {
+        platformId: 'platform_new-1',
+        name: ' Нова платформа ',
+      });
+
+      expect(status).toBe(201);
+      expect(body).toEqual({
+        platformId: 'platform_new-1',
+        name: 'Нова платформа',
+        maxRolls: 1000,
+        maxAgeSeconds: 86_400,
+        maxRollsLimit: 10_000,
+        maxAgeSecondsLimit: 604_800,
+        createdAt: expect.any(String),
+      });
+      const list = await request('GET', '/platforms');
+      expect(list.body).toContainEqual(body);
+      expect(
+        list.body.map((item: { platformId: string }) => item.platformId),
+      ).toEqual(['platform_A', 'platform_B', 'platform_C', 'platform_new-1']);
+    });
+
+    it('той самий platformId удруге – 409, назва не змінюється', async () => {
+      const { status, body } = await request('POST', '/platforms', {
+        platformId: 'platform_A',
+        name: 'Інша',
+      });
+
+      expect(status).toBe(409);
+      expect(body).toMatchObject({ code: 'PLATFORM_EXISTS' });
+      const { body: list } = await request('GET', '/platforms');
+      expect(list[0]).toMatchObject({ platformId: 'platform_A', name: 'A' });
+    });
+
+    it.each<[string, unknown]>([
+      ['без тіла', undefined],
+      ['без назви', { platformId: 'platform_X' }],
+      ['порожня назва', { platformId: 'platform_X', name: ' ' }],
+      ['задовга назва', { platformId: 'platform_X', name: 'x'.repeat(201) }],
+      ['керівний символ', { platformId: 'platform_X', name: 'a\u0000b' }],
+      ['назва не рядок', { platformId: 'platform_X', name: 1 }],
+      ['без префікса', { platformId: 'X', name: 'X' }],
+      ['шлях у platformId', { platformId: 'platform_X/../Y', name: 'X' }],
+      ['задовгий', { platformId: `platform_${'x'.repeat(65)}`, name: 'X' }],
+      ['зайве поле', { platformId: 'platform_X', name: 'X', maxRolls: 5 }],
+    ])('%s – 400', async (_, body) => {
+      expect((await request('POST', '/platforms', body)).status).toBe(400);
+    });
+
+    it.each(['platform_A%00', 'platform_A%2F..', 'A'])(
+      'platformId "%s" в адресі – 400',
+      async (platformId) => {
+        for (const kind of ['signing-keys', 'api-keys']) {
+          const path = `/platforms/${platformId}/${kind}`;
+          expect((await request('GET', path)).status).toBe(400);
+        }
+      },
+    );
+  });
+
+  describe('API-ключі через HTTP', () => {
+    const path = '/platforms/platform_B/api-keys';
+
+    it('видати, побачити у списку без самого ключа, відкликати', async () => {
+      const issued = await request('POST', path, { label: 'http' });
+      expect(issued.status).toBe(201);
+      expect(issued.headers.get('cache-control')).toBe('no-store');
+      const { apiKey, ...info } = issued.body;
+      expect(apiKey).toMatch(/^pfaas_/);
+
+      const list = await request('GET', path);
+      expect(list.body).toEqual([info]);
+
+      const revoked = await request('POST', `${path}/${info.apiKeyId}/revoke`);
+      expect(revoked.status).toBe(200);
+      expect(revoked.body).toEqual({ ...info, revokedAt: expect.any(String) });
+      await onboarding.owner.query('DELETE FROM api_keys');
+    });
+
+    it('помилки: невідома платформа й ключ – 404, хибні дані – 400', async () => {
+      const ghost = '/platforms/platform_ghost/api-keys';
+      const uuid = '00000000-0000-7000-8000-000000000000';
+      const codes = await Promise.all([
+        request('GET', ghost),
+        request('POST', ghost, { label: 'x' }),
+        request('POST', `${path}/${uuid}/revoke`),
+        request('POST', `${path}/not-a-uuid/revoke`),
+        request('POST', path, { label: '' }),
+        request('POST', path, { label: 'x'.repeat(101) }),
+      ]);
+      expect(codes.map(({ status, body }) => [status, body.code])).toEqual([
+        [404, 'PLATFORM_NOT_FOUND'],
+        [404, 'PLATFORM_NOT_FOUND'],
+        [404, 'API_KEY_NOT_FOUND'],
+        [400, undefined],
+        [400, undefined],
+        [400, undefined],
+      ]);
+    });
   });
 
   describe('ApiKeysService', () => {
     it('видає ключ, а в базі лишає тільки його хеш', async () => {
       const before = Date.now();
       const issued = await apiKeys.issue('platform_A', 'production');
-      const rows = await owner.query<{ row: string; key_hash: string }[]>(
+      const rows = await onboarding.owner.query<
+        { row: string; key_hash: string }[]
+      >(
         `SELECT k::text AS row, key_hash FROM api_keys k WHERE api_key_id = $1`,
         [issued.apiKeyId],
       );

@@ -1,8 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ApiKeyEntity, generateApiKey, hashApiKey } from '@pfaas/core-db';
-import { IsNull, QueryFailedError, Repository } from 'typeorm';
-import { ApiKeyNotFoundError, PlatformNotFoundError } from './api-keys.errors';
+import {
+  ApiKeyEntity,
+  generateApiKey,
+  hashApiKey,
+  violatedConstraint,
+} from '@pfaas/core-db';
+import { IsNull, Repository } from 'typeorm';
+import { ApiKeyNotFoundError, PlatformNotFoundError } from '../errors';
+import { PlatformsService } from '../platforms/platforms.service';
 
 /** Усе, що можна показувати про ключ: без самого ключа і без його хешу */
 export type ApiKeyInfo = Omit<ApiKeyEntity, 'keyHash'>;
@@ -20,9 +26,12 @@ export interface IssuedApiKey extends ApiKeyInfo {
  */
 @Injectable()
 export class ApiKeysService {
+  private readonly logger = new Logger(ApiKeysService.name);
+
   constructor(
     @InjectRepository(ApiKeyEntity)
     private readonly apiKeys: Repository<ApiKeyEntity>,
+    private readonly platforms: PlatformsService,
   ) {}
 
   async issue(platformId: string, label: string): Promise<IssuedApiKey> {
@@ -39,16 +48,18 @@ export class ApiKeysService {
     try {
       await this.apiKeys.insert(entity);
     } catch (error) {
-      if (constraintOf(error) === 'api_keys_platform_fk') {
-        throw new PlatformNotFoundError(`no platform ${platformId}`);
+      if (violatedConstraint(error) === 'api_keys_platform_fk') {
+        throw new PlatformNotFoundError(platformId);
       }
       throw error;
     }
+    this.logger.log(`API key ${entity.apiKeyId} issued for ${platformId}`);
     return { ...toInfo(entity), apiKey };
   }
 
   /** Усі ключі платформи, разом із відкликаними, від найстаршого */
   async list(platformId: string): Promise<ApiKeyInfo[]> {
+    await this.platforms.assertExists(platformId);
     const found = await this.apiKeys.find({
       where: { platformId },
       order: { createdAt: 'ASC', apiKeyId: 'ASC' },
@@ -65,8 +76,9 @@ export class ApiKeysService {
 
     const found = await this.apiKeys.findOneBy({ platformId, apiKeyId });
     if (found === null) {
-      throw new ApiKeyNotFoundError(`no API key ${apiKeyId}`);
+      throw new ApiKeyNotFoundError(apiKeyId);
     }
+    this.logger.log(`API key ${apiKeyId} of ${platformId} revoked`);
     return toInfo(found);
   }
 }
@@ -74,11 +86,4 @@ export class ApiKeysService {
 function toInfo(entity: ApiKeyEntity): ApiKeyInfo {
   const { apiKeyId, platformId, label, createdAt, revokedAt } = entity;
   return { apiKeyId, platformId, label, createdAt, revokedAt };
-}
-
-/** Назва обмеження бази, яке порушив запит */
-function constraintOf(error: unknown): string | undefined {
-  return error instanceof QueryFailedError
-    ? (error.driverError as { constraint?: string }).constraint
-    : undefined;
 }

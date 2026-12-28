@@ -1,10 +1,12 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import {
   KeyProvisioningPort,
   KeyStoreHealth,
   SeedCipherPort,
   SigningPort,
 } from '../ports';
+import { KeyStoreUnavailableFilter } from './key-store-unavailable.filter';
 import { VaultClient } from './vault-client';
 import { type VaultService, vaultConfigFromEnv } from './vault-config';
 import { VaultKeyStore } from './vault-key-store';
@@ -43,6 +45,7 @@ export class VaultModule {
           useFactory: (client: VaultClient) => new VaultKeyStore(client),
         },
         ...ports.map((port) => ({ provide: port, useExisting: VaultKeyStore })),
+        { provide: APP_FILTER, useClass: KeyStoreUnavailableFilter },
       ],
       exports: ports,
     };

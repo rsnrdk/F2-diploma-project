@@ -6,6 +6,7 @@ import {
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
 import { KeyStoreHealth } from '@pfaas/key-store';
+import { Public } from '../access/public.decorator';
 
 const HEALTH_TIMEOUT_MS = 1_000;
 
@@ -15,6 +16,7 @@ const HEALTH_TIMEOUT_MS = 1_000;
  * Відповідь: 200 { status: 'ok', ... }, якщо всі перевірки пройшли,
  * інакше 503 { status: 'error', ... } зі списком того, що впало.
  */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(

@@ -9,6 +9,14 @@ export const ROOT_SIGNING_KEY_ID = 'root_signing_key';
 const PLATFORM_SIGNING_KEY_PATTERN =
   /^platform_[A-Za-z0-9_-]{1,64}_signing_key_v[1-9][0-9]{0,8}$/;
 
+/** Кожна версія – окремий ключ зі своїм сертифікатом (02, «Ротація ключа») */
+export function platformSigningKeyId(
+  platformId: string,
+  version: number,
+): string {
+  return `${platformId}_signing_key_v${version}`;
+}
+
 /** Чи це keyId ключа платформи (а не root-ключа, ключа шифрування чи довільного рядка) */
 export function isPlatformSigningKeyId(keyId: string): boolean {
   return PLATFORM_SIGNING_KEY_PATTERN.test(keyId);

@@ -1,11 +1,15 @@
-import { Module } from '@nestjs/common';
+import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { coreDataSourceOptions, coreDbConnectionFromEnv } from '@pfaas/core-db';
 import { VaultModule } from '@pfaas/key-store';
 import { createPinoHttpOptions } from '@pfaas/logging';
 import { LoggerModule } from 'nestjs-pino';
+import { AdminGuard } from './access/admin.guard';
 import { ApiKeysModule } from './api-keys/api-keys.module';
 import { HealthModule } from './health/health.module';
+import { PlatformsModule } from './platforms/platforms.module';
+import { SigningKeysModule } from './signing-keys/signing-keys.module';
 
 @Module({
   imports: [
@@ -21,8 +25,16 @@ import { HealthModule } from './health/health.module';
         ),
     }),
     VaultModule.forRoot('onboarding-service'),
+    PlatformsModule,
+    SigningKeysModule,
     ApiKeysModule,
     HealthModule,
+  ],
+  providers: [
+    // На всі маршрути: забутий декоратор дасть 401, а не діру
+    { provide: APP_GUARD, useClass: AdminGuard },
+    // Перевіряє дані запиту за схемою: @Body({ schema }), @Param(name, { schema })
+    { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],
 })
 export class AppModule {}

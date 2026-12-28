@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
+    "admin:token": "node -p \"'ONBOARDING_ADMIN_TOKEN=' + require('node:crypto').randomBytes(32).toString('base64url')\"",
     "infra:up": "docker compose -f infra/compose/compose.yaml up -d --wait",
     "infra:down": "docker compose -f infra/compose/compose.yaml down",
     "infra:reset": "docker compose -f infra/compose/compose.yaml down -v",
@@ -70,6 +71,7 @@
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
-    "typeorm": "1.1.4"
+    "typeorm": "1.1.4",
+    "zod": "4.6.7"
   }
 }

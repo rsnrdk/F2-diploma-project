@@ -7,6 +7,10 @@ import { AppModule } from './app/app.module';
 // draws-api 3100, draws-worker 3101). Змінна оточення ONBOARDING_SERVICE_PORT має пріоритет.
 const DEFAULT_PORT = 3001;
 
+// Сервіс адміністратора: без явного дозволу його видно лише з цього комп'ютера. У контейнері
+// задають ONBOARDING_SERVICE_HOST=0.0.0.0, а порт назовні не публікують
+const DEFAULT_HOST = '127.0.0.1';
+
 async function bootstrap() {
   // bufferLogs: стартові повідомлення Nest чекають, поки підключиться pino,
   // і теж виходять у JSON, а не в стандартному форматі Nest
@@ -24,7 +28,8 @@ async function bootstrap() {
   // Number(): нечислове значення порту (напр. abc) дасть NaN, і listen() впаде
   // з помилкою ERR_SOCKET_BAD_PORT ще на старті - а не тихо відкриє щось не те.
   const port = Number(process.env.ONBOARDING_SERVICE_PORT || DEFAULT_PORT);
-  await app.listen(port);
+  const host = process.env.ONBOARDING_SERVICE_HOST || DEFAULT_HOST;
+  await app.listen(port, host);
 
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {
@@ -40,7 +45,7 @@ async function bootstrap() {
   }
 
   Logger.log(
-    `Listening on http://localhost:${port}`,
+    `Listening on http://${host}:${port}`,
     'Bootstrap: onboarding-service',
   );
 }

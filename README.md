@@ -74,9 +74,10 @@ npm run infra:up
 npx nx run core-migrate:run     # таблиці бази core
 npm run vault:init              # ключі, політики й аудит-лог Vault; надрукує PFAAS_ROOT_PUBLIC_KEY=...
 npm run vault:credentials       # надрукує чотири рядки CORE_API_VAULT_... та ONBOARDING_VAULT_...
+npm run admin:token             # надрукує ONBOARDING_ADMIN_TOKEN=...
 ```
 
-Перенесіть усі п'ять рядків у `infra/compose/.env` замість порожніх і запустіть застосунок:
+Перенесіть усі шість рядків у `infra/compose/.env` замість порожніх і запустіть застосунок:
 
 ```sh
 npx nx serve core-api
@@ -156,6 +157,26 @@ npx nx run core-migrate:run
 
 Як вшити його у верифікатор – [`libs/crypto-core`](src/libs/crypto-core/README.md).
 
+### Платформи й ключі
+
+Платформами керує `onboarding-service`. Він слухає лише `127.0.0.1:3001`, nginx його не проксує, а
+кожен запит вимагає `Authorization: Bearer <ONBOARDING_ADMIN_TOKEN>`.
+
+| Маршрут                                             | Що робить                                                            |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| `POST /platforms`                                   | Створити платформу: `{ "platformId": "platform_demo", "name": "…" }` |
+| `GET /platforms`                                    | Список платформ                                                      |
+| `PUT /platforms/{platformId}/signing-keys/{версія}` | Ключ підпису з сертифікатом: `1` – перший, наступна – ротація        |
+| `GET /platforms/{platformId}/signing-keys`          | Усі сертифікати платформи                                            |
+| `POST …/signing-keys/{версія}/revoke`               | Відкликати ключ: підписи після цієї миті недійсні                    |
+| `POST /platforms/{platformId}/api-keys`             | Видати API-ключ: `{ "label": "…" }`. Показується лише раз            |
+| `GET /platforms/{platformId}/api-keys`              | Список API-ключів, без самих ключів                                  |
+| `POST …/api-keys/{apiKeyId}/revoke`                 | Відкликати API-ключ                                                  |
+
+- **Планова ротація:** `PUT` наступної версії до закінчення `validUntil`. Старий ключ не відкликають.
+- **Ключ скомпрометовано:** `PUT` наступної версії і одразу `revoke` старої. Якщо Vault недоступний,
+  відкликати можна й без нього, але до появи нового ключа платформа не працюватиме.
+
 ## Застосунки
 
 ```sh
@@ -174,6 +195,8 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 Усі маршрути `core-api`, крім позначених `@Public()`, вимагають API-ключ платформи:
 `Authorization: Bearer pfaas_...`.
 
+Маршрути `onboarding-service` – у розділі «Платформи й ключі».
+
 Забагато запитів – `429 RATE_LIMITED` із заголовком `Retry-After`. Лічильники лежать у
 `redis-core`; якщо він недоступний, `core-api` працює далі й рахує в пам'яті.
 
@@ -190,6 +213,7 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 | ---------------------------------------------- | ------------------------------- | --------------------------------------------------------------- |
 | `CORE_API_PORT`                                | `3000`                          | Порт `core-api`                                                 |
 | `ONBOARDING_SERVICE_PORT`                      | `3001`                          | Порт `onboarding-service`                                       |
+| `ONBOARDING_SERVICE_HOST`                      | `127.0.0.1`                     | Адреса, яку він слухає. `0.0.0.0` – лише в закритій мережі      |
 | `DRAWS_API_PORT`                               | `3100`                          | Порт `draws-api`                                                |
 | `DRAWS_WORKER_PORT`                            | `3101`                          | Порт `draws-worker`                                             |
 | `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core`     | База ядра. Паролі ролей – в `infra/compose/.env`                |
