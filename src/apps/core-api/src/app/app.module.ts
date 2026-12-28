@@ -1,5 +1,5 @@
-import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { coreDataSourceOptions, coreDbConnectionFromEnv } from '@pfaas/core-db';
 import { VaultModule } from '@pfaas/key-store';
@@ -8,6 +8,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
+import { PolicyModule } from './policy/policy.module';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
@@ -22,13 +23,16 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     VaultModule.forRoot('core-api'),
     AuthModule,
     RateLimitModule,
+    PolicyModule,
     HealthModule,
   ],
   // APP_GUARD діє на всі маршрути: забутий декоратор дасть 401, а не діру.
-  // Порядок важливий: ліміт платформи рахується за platformId, який визначає ApiKeyGuard
+  // Порядок важливий: ліміт запитів береться з платформи, яку визначає ApiKeyGuard
   providers: [
     { provide: APP_GUARD, useExisting: ApiKeyGuard },
     { provide: APP_GUARD, useExisting: RateLimitGuard },
+    // Перевіряє дані запиту за схемою: @Body({ schema })
+    { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
   ],
 })
 export class AppModule {}

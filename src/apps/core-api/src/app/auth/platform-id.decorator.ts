@@ -10,12 +10,12 @@ import type { AuthenticatedRequest } from './api-key.guard';
  */
 export const PlatformId = createParamDecorator(
   (_: unknown, context: ExecutionContext): string => {
-    const { platformId } = context
+    const { platform } = context
       .switchToHttp()
       .getRequest<AuthenticatedRequest>();
-    if (platformId === undefined) {
+    if (platform === undefined) {
       throw new Error('@PlatformId() is used on a @Public() route');
     }
-    return platformId;
+    return platform.platformId;
   },
 );

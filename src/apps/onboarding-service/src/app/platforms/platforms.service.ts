@@ -4,6 +4,12 @@ import { PlatformEntity, violatedConstraint } from '@pfaas/core-db';
 import { Repository } from 'typeorm';
 import { PlatformExistsError, PlatformNotFoundError } from '../errors';
 
+/** Межі, які задає лише PFaaS (04, крок 5; 11 §8) */
+export type PlatformLimits = Pick<
+  PlatformEntity,
+  'maxRollsLimit' | 'maxAgeSecondsLimit' | 'requestsPerSecond'
+>;
+
 /** Платформи – клієнти PFaaS. Нова платформа ще не має ні ключа підпису, ні API-ключа */
 @Injectable()
 export class PlatformsService {
@@ -31,6 +37,35 @@ export class PlatformsService {
 
   list(): Promise<PlatformEntity[]> {
     return this.platforms.find({ order: { platformId: 'ASC' } });
+  }
+
+  /**
+   * Політика, вища за нову стелю, опускається разом із нею: інакше обмежити платформу не
+   * вийшло б без її згоди.
+   *
+   * LEAST рахує база над поточним рядком. «Прочитати, порахувати, записати» загубило б
+   * зміну, яку платформа зробила між читанням і записом
+   */
+  async setLimits(
+    platformId: string,
+    limits: PlatformLimits,
+  ): Promise<PlatformEntity> {
+    const { affected } = await this.platforms
+      .createQueryBuilder()
+      .update()
+      .set({
+        ...limits,
+        maxRolls: () => 'LEAST(max_rolls, :maxRollsLimit)',
+        maxAgeSeconds: () => 'LEAST(max_age_seconds, :maxAgeSecondsLimit)',
+      })
+      .where({ platformId })
+      .setParameters(limits)
+      .execute();
+    if (affected === 0) {
+      throw new PlatformNotFoundError(platformId);
+    }
+    this.logger.log(`Platform ${platformId} limits: ${JSON.stringify(limits)}`);
+    return this.platforms.findOneByOrFail({ platformId });
   }
 
   async assertExists(platformId: string): Promise<void> {

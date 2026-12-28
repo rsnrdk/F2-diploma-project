@@ -1,16 +1,16 @@
-/** Скільки запитів дозволено (11 §8). Абстрактний клас – щоб бути ще й токеном для DI */
+/**
+ * Ліміти на IP (11 §8). Ліміт платформи – у базі, свій у кожної (PlatformEntity).
+ * Абстрактний клас – щоб бути ще й токеном для DI
+ */
 export abstract class RateLimits {
-  /** Запити з API-ключем: на платформу, а не на ключ – другий ключ ліміту не подвоює */
-  abstract readonly platformPerSecond: number;
-  /** Публічні маршрути: на IP */
+  /** Публічні маршрути */
   abstract readonly publicPerMinute: number;
-  /** Запити з неправильним API-ключем: на IP */
+  /** Запити з неправильним API-ключем */
   abstract readonly badKeyPerMinute: number;
 }
 
 export function rateLimitsFromEnv(): RateLimits {
   return {
-    platformPerSecond: positiveInteger('RATE_LIMIT_PLATFORM_PER_SECOND', 100),
     publicPerMinute: positiveInteger('RATE_LIMIT_PUBLIC_PER_MINUTE', 60),
     badKeyPerMinute: positiveInteger('RATE_LIMIT_BAD_KEY_PER_MINUTE', 20),
   };

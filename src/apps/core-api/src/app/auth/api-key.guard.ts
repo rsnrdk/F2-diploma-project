@@ -6,15 +6,21 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ApiKeyEntity, hashApiKey } from '@pfaas/core-db';
+import { ApiKeyEntity, hashApiKey, PlatformEntity } from '@pfaas/core-db';
 import type { Request, Response } from 'express';
 import { IsNull, Repository } from 'typeorm';
 import { BadKeyLimit } from '../rate-limit/bad-key-limit';
 import { IS_PUBLIC } from './public.decorator';
 
-/** Запит, який пройшов ApiKeyGuard */
+/** Платформа, якій належить API-ключ */
+export type AuthenticatedPlatform = Pick<
+  PlatformEntity,
+  'platformId' | 'requestsPerSecond'
+>;
+
+/** Запит, який пройшов ApiKeyGuard. На публічних маршрутах платформи немає */
 export interface AuthenticatedRequest extends Request {
-  platformId?: string;
+  platform?: AuthenticatedPlatform;
 }
 
 // Схема "Bearer" нечутлива до регістру (RFC 7235), сам ключ – чутливий
@@ -58,30 +64,40 @@ export class ApiKeyGuard implements CanActivate {
       await this.badKeyLimit.assertAllowed(context);
     }
 
-    const platformId =
-      keyHash === null ? null : await this.findPlatform(keyHash);
-    if (platformId === null) {
+    const platform =
+      keyHash === null ? undefined : await this.findPlatform(keyHash);
+    if (platform === undefined) {
       await this.badKeyLimit.countFailure(context);
       http.getResponse<Response>().setHeader('WWW-Authenticate', 'Bearer');
       // Одна відповідь на всі випадки: чи ключ невідомий, чи відкликаний – не кажемо
       throw new UnauthorizedException('Invalid API key');
     }
 
-    request.platformId = platformId;
+    request.platform = platform;
     return true;
   }
 
-  private async findPlatform(keyHash: string): Promise<string | null> {
-    const found = await this.apiKeys.findOneBy({
-      keyHash,
-      revokedAt: IsNull(),
-    });
-    if (found === null) {
+  /** Ліміт запитів платформи береться тим самим запитом до бази, що й ключ */
+  private async findPlatform(
+    keyHash: string,
+  ): Promise<AuthenticatedPlatform | undefined> {
+    const platform = await this.apiKeys
+      .createQueryBuilder('key')
+      .innerJoin(
+        PlatformEntity,
+        'platform',
+        'platform.platformId = key.platformId',
+      )
+      .where({ keyHash, revokedAt: IsNull() })
+      .select('platform.platformId', 'platformId')
+      .addSelect('platform.requestsPerSecond', 'requestsPerSecond')
+      .getRawOne<AuthenticatedPlatform>();
+    if (platform === undefined) {
       this.provenKeys.delete(keyHash);
-      return null;
+    } else {
+      this.provenKeys.add(keyHash);
     }
-    this.provenKeys.add(keyHash);
-    return found.platformId;
+    return platform;
   }
 }
 

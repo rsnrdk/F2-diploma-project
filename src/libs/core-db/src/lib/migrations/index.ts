@@ -1,4 +1,5 @@
 import { CreateCoreSchema1797940800000 } from './1797940800000-create-core-schema';
+import { AddPlatformLimits1798459200000 } from './1798459200000-add-platform-limits';
 
 /**
  * Усі міграції бази core за порядком. Список явний, а не шаблон шляху ("*.ts"):
@@ -7,4 +8,7 @@ import { CreateCoreSchema1797940800000 } from './1797940800000-create-core-schem
  * Міграцію, яка потрапила в main, не редагують: базу, де вона виконана, правка не змінить.
  * Потрібна зміна – нова міграція
  */
-export const CORE_MIGRATIONS = [CreateCoreSchema1797940800000];
+export const CORE_MIGRATIONS = [
+  CreateCoreSchema1797940800000,
+  AddPlatformLimits1798459200000,
+];

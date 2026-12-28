@@ -22,7 +22,17 @@ export interface CoreApiTestApp {
   /** Видає ключ так, як це робить onboarding-service */
   issue(platformId: string): Promise<string>;
   revoke(apiKey: string): Promise<void>;
+  /** Змінює платформу в базі так, як це робить onboarding-service */
+  updatePlatform(
+    platformId: string,
+    changes: Partial<PlatformEntity>,
+  ): Promise<void>;
   get(path: string, headers?: Record<string, string>): Promise<Response>;
+  put(
+    path: string,
+    body: unknown,
+    headers?: Record<string, string>,
+  ): Promise<Response>;
   stop(): Promise<void>;
 }
 
@@ -46,9 +56,11 @@ export async function startCoreApi(options: {
   const owner = await database.connect('core_owner');
   await owner.runMigrations({ transaction: 'each' });
   const onboarding = await database.connect('onboarding');
-  await onboarding.getRepository(PlatformEntity).insert([
-    { platformId: 'platform_A', name: 'A' },
-    { platformId: 'platform_B', name: 'B' },
+  const platforms = onboarding.getRepository(PlatformEntity);
+  const requestsPerSecond = options.limits.platform;
+  await platforms.insert([
+    { platformId: 'platform_A', name: 'A', requestsPerSecond },
+    { platformId: 'platform_B', name: 'B', requestsPerSecond },
   ]);
 
   const { host, port, password } = database.connection('core_api');
@@ -58,7 +70,6 @@ export async function startCoreApi(options: {
     CORE_API_DB_PASSWORD: password,
     CORE_REDIS_HOST: redis.getHost(),
     CORE_REDIS_PORT: String(redis.getMappedPort(6379)),
-    RATE_LIMIT_PLATFORM_PER_SECOND: String(options.limits.platform),
     RATE_LIMIT_PUBLIC_PER_MINUTE: String(options.limits.public),
     RATE_LIMIT_BAD_KEY_PER_MINUTE: String(options.limits.badKey),
     ...(await vault.envFor('core-api')),
@@ -94,7 +105,16 @@ export async function startCoreApi(options: {
         { revokedAt: () => 'now()' },
       );
     },
+    async updatePlatform(platformId, changes) {
+      await platforms.update({ platformId }, changes);
+    },
     get: (path, headers = {}) => fetch(baseUrl + path, { headers }),
+    put: (path, body, headers = {}) =>
+      fetch(baseUrl + path, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
     async stop() {
       await app.close();
       await Promise.all([database.stop(), redis.stop(), vault.stop()]);

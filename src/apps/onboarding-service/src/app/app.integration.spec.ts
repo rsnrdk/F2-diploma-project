@@ -67,6 +67,7 @@ describe('onboarding-service зі справжніми базою і Vault', () 
     it.each([
       ['POST', '/platforms'],
       ['GET', '/platforms'],
+      ['PUT', '/platforms/platform_A/limits'],
       ['PUT', '/platforms/platform_A/signing-keys/1'],
       ['GET', '/platforms/platform_A/signing-keys'],
       ['POST', '/platforms/platform_A/signing-keys/1/revoke'],
@@ -129,6 +130,7 @@ describe('onboarding-service зі справжніми базою і Vault', () 
         maxAgeSeconds: 86_400,
         maxRollsLimit: 10_000,
         maxAgeSecondsLimit: 604_800,
+        requestsPerSecond: 100,
         createdAt: expect.any(String),
       });
       const list = await request('GET', '/platforms');

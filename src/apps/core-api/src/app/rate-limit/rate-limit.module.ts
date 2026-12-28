@@ -6,15 +6,22 @@ import {
 import { HttpAdapterHost } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import type { Express } from 'express';
-import type { AuthenticatedRequest } from '../auth/api-key.guard';
+import type {
+  AuthenticatedPlatform,
+  AuthenticatedRequest,
+} from '../auth/api-key.guard';
 import { BadKeyLimit } from './bad-key-limit';
 import { RateLimitGuard } from './rate-limit.guard';
 import { RateLimitStorage, redisAddressFromEnv } from './rate-limit.storage';
 import { RateLimits, rateLimitsFromEnv } from './rate-limits';
 
-/** Платформа, яку визначив ApiKeyGuard. На публічних маршрутах її немає */
-const platformOf = (context: ExecutionContext): string | undefined =>
-  context.switchToHttp().getRequest<AuthenticatedRequest>().platformId;
+/** Чи є в запиту платформа, яку визначив ApiKeyGuard. На публічних маршрутах її немає */
+const hasPlatform = (context: ExecutionContext): boolean =>
+  context.switchToHttp().getRequest<AuthenticatedRequest>().platform !==
+  undefined;
+
+const platformOf = (context: ExecutionContext): AuthenticatedPlatform =>
+  context.switchToHttp().getRequest<Required<AuthenticatedRequest>>().platform;
 
 @Module({
   providers: [
@@ -45,11 +52,13 @@ class RateLimitStorageModule {}
         generateKey: (_context, tracker, name) => `${name}:${tracker}`,
         throttlers: [
           {
+            // Ліміт у кожної платформи свій, з бази. Рахуємо на платформу, а не на ключ:
+            // другий ключ ліміту не подвоює
             name: 'platform',
             ttl: 1000,
-            limit: limits.platformPerSecond,
-            skipIf: (context) => platformOf(context) === undefined,
-            getTracker: (_request, context) => platformOf(context) as string,
+            limit: (context) => platformOf(context).requestsPerSecond,
+            skipIf: (context) => !hasPlatform(context),
+            getTracker: (_request, context) => platformOf(context).platformId,
           },
           {
             // Рахуємо за IP: це типова поведінка ThrottlerGuard. IPv6 – за мережею /64,
@@ -57,7 +66,7 @@ class RateLimitStorageModule {}
             name: 'public',
             ttl: 60_000,
             limit: limits.publicPerMinute,
-            skipIf: (context) => platformOf(context) !== undefined,
+            skipIf: hasPlatform,
           },
         ],
       }),

@@ -114,6 +114,28 @@ describe('rate limiting у core-api', () => {
 
       expect(statuses).toEqual([200, 200, 200, 200, 200, 429, 200]);
     }, 30_000);
+
+    it('ліміт свій у кожної платформи, зміна діє з наступного запиту', async () => {
+      const [a, b] = await Promise.all([
+        core.issue('platform_A'),
+        core.issue('platform_B'),
+      ]);
+      const send = (key: string) => () =>
+        status('/test/platform', from('10.0.0.3', key));
+
+      await core.updatePlatform('platform_A', { requestsPerSecond: 2 });
+      expect(
+        await withinOneWindow(async () => [
+          ...(await times(3, send(a))),
+          ...(await times(3, send(b))),
+        ]),
+      ).toEqual([200, 200, 429, 200, 200, 200]);
+
+      await core.updatePlatform('platform_A', { requestsPerSecond: 5 });
+      expect(await withinOneWindow(() => times(6, send(a)))).toEqual([
+        200, 200, 200, 200, 200, 429,
+      ]);
+    }, 60_000);
   });
 
   describe('публічні маршрути', () => {
@@ -174,7 +196,7 @@ describe('rate limiting у core-api', () => {
           getRepositoryToken(ApiKeyEntity),
           { strict: false },
         ),
-        'findOneBy',
+        'createQueryBuilder',
       );
 
     it('після ліміту – 429 без запиту до бази, інші IP не зачеплено', async () => {

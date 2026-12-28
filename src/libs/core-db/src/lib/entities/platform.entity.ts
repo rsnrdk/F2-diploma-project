@@ -27,6 +27,10 @@ export class PlatformEntity {
   })
   maxAgeSecondsLimit!: number;
 
+  /** Скільки запитів за секунду приймає core-api: разом для всіх її API-ключів (11 §8) */
+  @Column({ name: 'requests_per_second', type: 'integer', default: 100 })
+  requestsPerSecond!: number;
+
   @Column({
     name: 'created_at',
     type: 'timestamp with time zone',

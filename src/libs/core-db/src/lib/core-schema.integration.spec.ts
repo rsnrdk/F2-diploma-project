@@ -15,6 +15,7 @@ import { ApiKeyEntity } from './entities/api-key.entity';
 import { CertifiedKeyEntity } from './entities/certified-key.entity';
 import { PlatformEntity } from './entities/platform.entity';
 import { PrizeTableEntity } from './entities/prize-table.entity';
+import { CORE_MIGRATIONS } from './migrations';
 
 const TABLES = ['api_keys', 'certified_keys', 'platforms', 'prize_tables'];
 const PERMISSION_DENIED = '42501';
@@ -93,20 +94,58 @@ describe('Схема бази core', () => {
   }, 60_000);
 
   // Перший тест: далі всі працюють на схемі, яку він лишає
-  it('міграція: застосувати, скасувати, застосувати знову; повтор нічого не робить', async () => {
+  it('міграції: застосувати, скасувати всі, застосувати знову; повтор нічого не робить', async () => {
     await owner.runMigrations({ transaction: 'each' });
     expect(await tableNames()).toEqual(TABLES);
 
-    await owner.undoLastMigration({ transaction: 'each' });
+    for (let i = 0; i < CORE_MIGRATIONS.length; i++) {
+      await owner.undoLastMigration({ transaction: 'each' });
+    }
     expect(await tableNames()).toEqual([]);
 
     await expect(
       owner.runMigrations({ transaction: 'each' }),
-    ).resolves.toHaveLength(1);
+    ).resolves.toHaveLength(CORE_MIGRATIONS.length);
     await expect(
       owner.runMigrations({ transaction: 'each' }),
     ).resolves.toHaveLength(0);
     expect(await tableNames()).toEqual(TABLES);
+  });
+
+  it('скасування останньої міграції повертає схему точно до неї', async () => {
+    const schema = () =>
+      owner.query<object[]>(
+        `SELECT attname::text AS name, attacl::text AS grants, NULL AS rule
+           FROM pg_attribute
+          WHERE attrelid = 'platforms'::regclass AND attnum > 0 AND NOT attisdropped
+         UNION ALL
+         SELECT conname::text, NULL, pg_get_constraintdef(oid)
+           FROM pg_constraint WHERE conrelid = 'platforms'::regclass
+         ORDER BY 1`,
+      );
+    const latest = await schema();
+    await owner.undoLastMigration({ transaction: 'each' });
+    const previous = await schema();
+
+    await owner.runMigrations({ transaction: 'each' });
+    expect(await schema()).toEqual(latest);
+    await owner.undoLastMigration({ transaction: 'each' });
+    expect(await schema()).toEqual(previous);
+    expect(JSON.stringify(previous)).not.toMatch(
+      /requests_per_second|ceiling|core_api/,
+    );
+
+    // База, де платформи вже є: вони отримують значення за замовчуванням
+    await owner.query(
+      `INSERT INTO platforms (platform_id, name) VALUES ('platform_old', 'Old')`,
+    );
+    await owner.runMigrations({ transaction: 'each' });
+    await expect(
+      owner
+        .getRepository(PlatformEntity)
+        .findOneByOrFail({ platformId: 'platform_old' }),
+    ).resolves.toMatchObject({ requestsPerSecond: 100, maxRolls: 1000 });
+    await owner.query('DELETE FROM platforms');
   });
 
   it('колонки в класах і в базі однакові: назва, тип, NULL, DEFAULT', async () => {
@@ -146,6 +185,7 @@ describe('Схема бази core', () => {
         maxAgeSeconds: 24 * 3600,
         maxRollsLimit: 10_000,
         maxAgeSecondsLimit: 7 * 24 * 3600,
+        requestsPerSecond: 100, // 11 §8
       });
 
       const apiKeys = onboarding.getRepository(ApiKeyEntity);
@@ -212,6 +252,10 @@ describe('Схема бази core', () => {
       ['platforms_max_rolls_range', { maxRolls: 10_001 }],
       ['platforms_max_age_range', { maxAgeSeconds: 3599 }],
       ['platforms_max_age_range', { maxAgeSeconds: 604_801 }],
+      ['platforms_max_rolls_limit_ceiling', { maxRollsLimit: 1_000_001 }],
+      ['platforms_max_age_limit_ceiling', { maxAgeSecondsLimit: 2_592_001 }],
+      ['platforms_requests_per_second_range', { requestsPerSecond: 0 }],
+      ['platforms_requests_per_second_range', { requestsPerSecond: 10_001 }],
     ])('%s: %j', async (constraint, wrong) => {
       const insert = onboarding
         .getRepository(PlatformEntity)
@@ -227,6 +271,7 @@ describe('Схема бази core', () => {
           name: 'M',
           maxRolls: 1,
           maxAgeSeconds: 3600,
+          requestsPerSecond: 1,
         },
         {
           platformId: 'platform_draws',
@@ -234,6 +279,13 @@ describe('Схема бази core', () => {
           maxRolls: 200_000,
           maxRollsLimit: 200_000,
           maxAgeSeconds: 604_800,
+        },
+        {
+          platformId: 'platform_max',
+          name: 'X',
+          maxRollsLimit: 1_000_000,
+          maxAgeSecondsLimit: 30 * 24 * 3600,
+          requestsPerSecond: 10_000,
         },
       ]);
 
@@ -398,6 +450,8 @@ describe('Схема бази core', () => {
         'SELECT api_keys',
         'SELECT certified_keys',
         'SELECT platforms',
+        'UPDATE platforms.max_age_seconds',
+        'UPDATE platforms.max_rolls',
         'INSERT prize_tables',
         'SELECT prize_tables',
       ],
@@ -415,6 +469,7 @@ describe('Схема бази core', () => {
         'UPDATE platforms.max_rolls',
         'UPDATE platforms.max_rolls_limit',
         'UPDATE platforms.name',
+        'UPDATE platforms.requests_per_second',
       ],
     };
 
@@ -454,6 +509,27 @@ describe('Схема бази core', () => {
         .update({ keyId: 'platform_B_signing_key_v1' }, { revokedAt: null });
 
       expect((await failureOf(restore)).code).toBe(PERMISSION_DENIED);
+    });
+
+    it('core-api змінює політику лише в межах стелі, саму стелю – ні', async () => {
+      const set = (changes: Partial<PlatformEntity>) =>
+        coreApi
+          .getRepository(PlatformEntity)
+          .update({ platformId: 'platform_A' }, changes);
+
+      await expect(set({ maxRolls: 10_000 })).resolves.toMatchObject({
+        affected: 1,
+      });
+      expect(await failureOf(set({ maxRolls: 10_001 }))).toMatchObject({
+        constraint: 'platforms_max_rolls_range',
+      });
+      for (const changes of [
+        { maxRollsLimit: 200_000 },
+        { maxAgeSecondsLimit: 604_801 },
+        { requestsPerSecond: 101 },
+      ]) {
+        expect((await failureOf(set(changes))).code).toBe(PERMISSION_DENIED);
+      }
     });
 
     it.each<[string, () => DataSource, string]>([
