@@ -1,6 +1,8 @@
 import {
   type AnyAdapter,
+  identifierConfig,
   integerConfig,
+  InvalidConfigError,
   type JsonObject,
   stringConfig,
 } from '../adapters/adapter';
@@ -34,11 +36,39 @@ export function parseModelConfig(raw: JsonObject): ParsedModelConfig {
 /**
  * Конфігурація для реєстрації (03, кроки 2–3): валідація + похідні поля, які сервіс рахує сам
  * (для WeightedTable – probability і expectedReturn). Заявлені клієнтом похідні поля перезаписуються.
- * Метадані (prizeTableId, platformId, version, registeredAt, activeFrom) додає сервіс реєстрації
+ * Метадані (prizeTableId, platformId, version, registeredAt, activeFrom) додає сервіс реєстрації.
+ *
+ * У результаті лише поля, які перевірив адаптер. Зайве – помилка: інакше PFaaS підписав би,
+ * наприклад, expectedReturn, вигаданий платформою для моделі, де його ніхто не рахує
  */
 export function prepareConfig(raw: JsonObject): JsonObject {
   const { adapter, config } = parseModelConfig(raw);
-  return { ...raw, ...adapter.deriveFields?.(config) };
+  const prepared: JsonObject = {
+    gameId: identifierConfig(raw, 'gameId'),
+    gameType: raw['gameType'] as string,
+    adapterVersion: raw['adapterVersion'] as number,
+    ...(config as JsonObject),
+    ...adapter.deriveFields?.(config),
+  };
+  assertKnownFields(raw, prepared, '');
+  return prepared;
+}
+
+/** Кожне поле raw, на будь-якій глибині, є і в known. Елементи масиву – теж поля: "items.0.color" */
+function assertKnownFields(raw: unknown, known: unknown, path: string): void {
+  if (!isObjectOrArray(raw) || !isObjectOrArray(known)) {
+    return;
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(known, key)) {
+      throw new InvalidConfigError(`unknown field ${path}${key}`);
+    }
+    assertKnownFields(value, known[key], `${path}${key}.`);
+  }
+}
+
+function isObjectOrArray(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
 /**

@@ -70,6 +70,29 @@ const eslintConfig = [
       '@nx/enforce-module-boundaries': moduleBoundaries(['fast-check']),
     },
   },
+  // Код для тестів (сховище ключів у пам'яті, база в контейнері) не має потрапити в робочий
+  {
+    files: ['**/*.ts'],
+    ignores: [
+      '**/*.spec.ts',
+      '**/*.test.ts',
+      '**/*.contract.ts',
+      '**/src/testing/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@pfaas/*/testing'],
+              message: 'Цей вхід бібліотеки – лише для тестів.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Типізований лінтинг: правила, яким потрібні типи TypeScript.
   // Окремий блок, бо він має діяти ЛИШЕ на .ts-файли: JS-конфіги
   // (webpack.config.js, eslint.config.mjs) не входять у жоден tsconfig.

@@ -2,13 +2,15 @@ import { uniform } from '../rejection-sampling/rejection-sampling';
 import {
   type Adapter,
   assertResult,
+  identifierConfig,
   integerConfig,
   InvalidConfigError,
   type JsonObject,
+  MAX_CONFIG_ITEMS,
   MAX_RANGE,
   numberConfig,
   objectArrayConfig,
-  stringConfig,
+  titleConfig,
 } from './adapter';
 
 /** Рядок таблиці призів (03, крок 1) */
@@ -54,7 +56,7 @@ export const weightedTableAdapter: Adapter<
       throw new InvalidConfigError('costOfEntry must be greater than 0');
     }
 
-    const items = objectArrayConfig(raw, 'items', 1, MAX_RANGE).map(
+    const items = objectArrayConfig(raw, 'items', 1, MAX_CONFIG_ITEMS).map(
       (item): PrizeItem => {
         const rangeStart = integerConfig(item, 'rangeStart', 0, totalRange - 1);
         const rangeEnd = integerConfig(item, 'rangeEnd', 0, totalRange - 1);
@@ -65,8 +67,8 @@ export const weightedTableAdapter: Adapter<
           );
         }
         return {
-          prizeId: stringConfig(item, 'prizeId'),
-          name: stringConfig(item, 'name'),
+          prizeId: identifierConfig(item, 'prizeId'),
+          name: titleConfig(item, 'name'),
           rangeStart,
           rangeEnd,
           value: numberConfig(item, 'value', 0),
@@ -122,6 +124,10 @@ export const weightedTableAdapter: Adapter<
     const expectedReturn =
       items.reduce((sum, item) => sum + item.probability * item.value, 0) /
       config.costOfEntry;
+    if (!Number.isFinite(expectedReturn)) {
+      // Наприклад, value 1e308 і costOfEntry 0.0001: у JSON нескінченності немає
+      throw new InvalidConfigError('expectedReturn is too large');
+    }
     return { items, expectedReturn };
   },
 

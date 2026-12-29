@@ -1,15 +1,14 @@
 import { uniform } from '../rejection-sampling/rejection-sampling';
 import {
   type Adapter,
+  identifierConfig,
   integerParam,
   InvalidConfigError,
+  MAX_CONFIG_ITEMS,
   MAX_RANGE,
   objectArrayConfig,
-  stringConfig,
+  titleConfig,
 } from './adapter';
-
-// K = prizes.length, від 1 до 1000 (08 §10)
-const MAX_PRIZES = 1000;
 
 /** Приз пулу: ранг r отримує picks[r - 1] (08 §10, 12) */
 export interface RankedPrize {
@@ -45,7 +44,8 @@ export const shuffleAdapter: Adapter<
   ShuffleOutcome
 > = {
   parseConfig(raw) {
-    const prizes = objectArrayConfig(raw, 'prizes', 1, MAX_PRIZES).map(
+    // K = prizes.length, від 1 до 1000 (08 §10)
+    const prizes = objectArrayConfig(raw, 'prizes', 1, MAX_CONFIG_ITEMS).map(
       (prize, index): RankedPrize => {
         // Ранги 1 … K рівно по порядку: тоді приз рангу r однозначно отримує picks[r - 1]
         if (prize['rank'] !== index + 1) {
@@ -55,8 +55,8 @@ export const shuffleAdapter: Adapter<
         }
         return {
           rank: index + 1,
-          prizeId: stringConfig(prize, 'prizeId'),
-          name: stringConfig(prize, 'name'),
+          prizeId: identifierConfig(prize, 'prizeId'),
+          name: titleConfig(prize, 'name'),
         };
       },
     );

@@ -1,0 +1,29 @@
+{
+  "name": "pt-admin",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/pt-admin/src",
+  "projectType": "application",
+  "tags": ["scope:core", "type:tool", "platform:node"],
+  "// targets": "test-integration запускає зібрані CLI і сервіс: потребує обох збірок, а його кеш залежить від їхнього вмісту",
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsc --noEmit -p {projectRoot}/tsconfig.app.json"
+      }
+    },
+    "test-integration": {
+      "dependsOn": [
+        "build",
+        { "projects": ["onboarding-service"], "target": "build" }
+      ],
+      "inputs": [
+        "default",
+        "^production",
+        { "dependentTasksOutputFiles": "**/*.js", "transitive": true },
+        "{workspaceRoot}/infra/postgres/init/**/*",
+        "{workspaceRoot}/infra/vault/**/*",
+        "{workspaceRoot}/jest.preset.js"
+      ]
+    }
+  }
+}

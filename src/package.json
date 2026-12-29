@@ -3,11 +3,14 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
+    "admin:token": "node -p \"'ONBOARDING_ADMIN_TOKEN=' + require('node:crypto').randomBytes(32).toString('base64url')\"",
     "infra:up": "docker compose -f infra/compose/compose.yaml up -d --wait",
     "infra:down": "docker compose -f infra/compose/compose.yaml down",
     "infra:reset": "docker compose -f infra/compose/compose.yaml down -v",
     "infra:ps": "docker compose -f infra/compose/compose.yaml ps",
-    "infra:logs": "docker compose -f infra/compose/compose.yaml logs -f"
+    "infra:logs": "docker compose -f infra/compose/compose.yaml logs -f",
+    "vault:init": "docker compose -f infra/compose/compose.yaml exec vault sh /vault/setup/init.sh",
+    "vault:credentials": "docker compose -f infra/compose/compose.yaml exec vault sh /vault/setup/issue-credentials.sh core-api onboarding-service"
   },
   "private": true,
   "devDependencies": {
@@ -24,6 +27,7 @@
     "@nx/webpack": "24.1.0",
     "@nx/workspace": "24.1.0",
     "@swc/helpers": "~0.5.18",
+    "@testcontainers/postgresql": "12.2.3",
     "@types/jest": "~30.0.0",
     "@types/node": "^24.19.4",
     "@vitest/browser-playwright": "5.1.2",
@@ -37,8 +41,9 @@
     "pino-pretty": "^13.2.0",
     "playwright": "1.66.1",
     "prettier": "~3.6.2",
+    "testcontainers": "12.2.3",
     "ts-jest": "^29.4.7",
-    "ts-node": "10.9.1",
+    "ts-node": "10.9.2",
     "tslib": "^2.3.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.58.0",
@@ -54,13 +59,20 @@
     "@nestjs/core": "^12.0.0",
     "@nestjs/platform-express": "^12.0.0",
     "@nestjs/terminus": "^12.2.0",
+    "@nestjs/throttler": "6.8.0",
+    "@nestjs/typeorm": "12.0.3",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.4.0",
+    "@prometheus-io/client": "0.16.1",
     "@scure/base": "2.4.0",
+    "ioredis": "6.2.0",
     "nestjs-pino": "^5.3.2",
+    "pg": "8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.0",
-    "rxjs": "^7.8.0"
+    "rxjs": "^7.8.0",
+    "typeorm": "1.1.4",
+    "zod": "4.6.7"
   }
 }

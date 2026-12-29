@@ -19,6 +19,12 @@ export default defineConfig({
     // @pfaas/test-vectors та інші аліаси з tsconfig.base.json
     tsconfigPaths: true,
   },
+  // Так само root-ключ вшивають справжні верифікатори (07 §2)
+  define: {
+    'process.env.PFAAS_ROOT_PUBLIC_KEY': JSON.stringify(
+      'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a',
+    ),
+  },
   test: {
     name: 'crypto-core',
     include: ['src/**/*.spec.ts'],

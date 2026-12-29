@@ -42,7 +42,8 @@
       },
       "options": {
         "buildTarget": "onboarding-service:build",
-        "runBuildTargetDependencies": false
+        "runBuildTargetDependencies": false,
+        "runtimeArgs": ["--env-file-if-exists=infra/compose/.env"]
       },
       "configurations": {
         "development": {
@@ -61,6 +62,7 @@
           "NODE_OPTIONS": "--experimental-vm-modules"
         }
       }
-    }
+    },
+    "test-integration": {}
   }
 }
