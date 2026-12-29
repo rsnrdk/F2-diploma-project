@@ -359,7 +359,8 @@ npx nx graph                                    # граф залежносте�
 
 На кожен pull request і push у `main` GitHub Actions запускає чотири job-и:
 
-- **Secrets scan (gitleaks)** – пошук паролів, токенів і ключів в усій історії git;
+- **Secrets scan (gitleaks)** – пошук паролів, токенів і ключів в усій історії git, винятки –
+  у `.gitleaks.toml`;
 - **Format, lint, typecheck, test, build** – ті самі перевірки, що й локально;
 - **Integration tests (PostgreSQL)** – тести зі справжніми PostgreSQL, Redis і Vault у тимчасових
   контейнерах;
