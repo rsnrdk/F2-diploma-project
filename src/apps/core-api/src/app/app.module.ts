@@ -8,7 +8,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
+import { PlatformKeysModule } from './platform-keys/platform-keys.module';
 import { PolicyModule } from './policy/policy.module';
+import { PrizeTablesModule } from './prize-tables/prize-tables.module';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
@@ -24,6 +26,8 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
     AuthModule,
     RateLimitModule,
     PolicyModule,
+    PlatformKeysModule,
+    PrizeTablesModule,
     HealthModule,
   ],
   // APP_GUARD діє на всі маршрути: забутий декоратор дасть 401, а не діру.

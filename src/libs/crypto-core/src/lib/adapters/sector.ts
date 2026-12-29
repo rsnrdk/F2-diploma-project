@@ -6,6 +6,7 @@ import {
   integerConfig,
   InvalidConfigError,
   InvalidRollParamsError,
+  MAX_CONFIG_ITEMS,
   MAX_RANGE,
   type WinOutcome,
 } from './adapter';
@@ -39,9 +40,13 @@ export const sectorAdapter: Adapter<
 
     // Розміри набору: від 1 до sectors - 1 (набір з усіх секторів виграє завжди), за зростанням
     const sizes = raw['allowedSelectionSizes'];
-    if (!Array.isArray(sizes) || sizes.length === 0) {
+    if (
+      !Array.isArray(sizes) ||
+      sizes.length === 0 ||
+      sizes.length > MAX_CONFIG_ITEMS
+    ) {
       throw new InvalidConfigError(
-        'allowedSelectionSizes must be a non-empty array',
+        `allowedSelectionSizes must be an array of 1 to ${MAX_CONFIG_ITEMS} sizes`,
       );
     }
     const allowedSelectionSizes: number[] = [];

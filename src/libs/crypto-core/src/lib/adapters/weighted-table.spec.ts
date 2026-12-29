@@ -258,6 +258,14 @@ describe('weightedTableAdapter', () => {
         "від'ємний value",
         { prizeId: 'a', name: 'a', rangeStart: 0, rangeEnd: 9999, value: -1 },
       ],
+      [
+        'prizeId із пробілом',
+        { prizeId: 'a b', name: 'a', rangeStart: 0, rangeEnd: 9999, value: 1 },
+      ],
+      [
+        'керівний символ у name',
+        { prizeId: 'a', name: '\0', rangeStart: 0, rangeEnd: 9999, value: 1 },
+      ],
     ])('відхиляє приз: %s', (_name, prize) => {
       expect(() =>
         weightedTableAdapter.parseConfig(withItems([prize])),
@@ -265,7 +273,31 @@ describe('weightedTableAdapter', () => {
     });
   });
 
+  it('1000 призів приймає, 1001 – ні', () => {
+    const table = (count: number) => ({
+      totalRange: count,
+      costOfEntry: 1,
+      items: Array.from({ length: count }, (_, i) => item(`p${i}`, i, i)),
+    });
+    expect(weightedTableAdapter.parseConfig(table(1000)).items).toHaveLength(
+      1000,
+    );
+    expect(() => weightedTableAdapter.parseConfig(table(1001))).toThrow(
+      'items must be an array of 1 to 1000 objects',
+    );
+  });
+
   describe('deriveFields (03, крок 3)', () => {
+    it('нескінченний expectedReturn – помилка: у JSON такого числа немає', () => {
+      const table = { ...TABLE, costOfEntry: 1e-300 };
+      expect(() =>
+        weightedTableAdapter.deriveFields({
+          ...table,
+          items: table.items.map((prize) => ({ ...prize, value: 1e300 })),
+        }),
+      ).toThrow(new InvalidConfigError('expectedReturn is too large'));
+    });
+
     it('probability і expectedReturn з прикладу 03', () => {
       expect(weightedTableAdapter.deriveFields(TABLE)).toEqual({
         items: [

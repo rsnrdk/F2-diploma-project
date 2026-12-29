@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { CertifiedKeyEntity, toCertifiedKey } from '@pfaas/core-db';
+import {
+  CertifiedKeyEntity,
+  databaseTime,
+  toCertifiedKey,
+} from '@pfaas/core-db';
 import {
   canonicalHash,
   certificationPayload,
@@ -111,7 +115,8 @@ export class SigningKeysService {
   ): Promise<CertifiedKeyEntity> {
     const keyId = platformSigningKeyId(platformId, version);
     const publicKey = await this.provisioning.createSigningKey(keyId);
-    const issuedAt = await this.databaseTime();
+    // issuedAt і revokedAt – з одного годинника
+    const issuedAt = await databaseTime(this.keys.manager);
     const unsigned: CertifiedKeyEntity = {
       keyId,
       platformId,
@@ -137,16 +142,5 @@ export class SigningKeysService {
       throw new RootKeyMismatchError();
     }
     return certificate;
-  }
-
-  /**
-   * issuedAt і revokedAt – з одного годинника. З двома, що розходяться, ключ міг би
-   * виявитися відкликаним раніше, ніж виданим
-   */
-  private async databaseTime(): Promise<Date> {
-    const [row] = await this.keys.query<{ now: Date }[]>(
-      'SELECT clock_timestamp()::timestamptz(3) AS now',
-    );
-    return (row as { now: Date }).now;
   }
 }

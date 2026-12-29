@@ -29,6 +29,9 @@ export const BASIS_POINTS = 10_000;
 /** Найбільший RANGE: число береться з 4 байтів (03, крок 2.4) */
 export const MAX_RANGE = 2 ** 32;
 
+/** Найбільше елементів у списку конфігурації: призів (08 §10) чи дозволених розмірів набору */
+export const MAX_CONFIG_ITEMS = 1000;
+
 /**
  * Адаптер моделі (08 §1) – чисті функції: без випадковості, часу, БД і мережі.
  * range(config) з 08 §1 живе всередині draw: для форм 1–2 це одне число uniform(range),
@@ -97,6 +100,31 @@ export function stringConfig(config: JsonObject, key: string): string {
   const value = config[key];
   if (typeof value !== 'string' || value.length === 0) {
     throw new InvalidConfigError(`${key} must be a non-empty string`);
+  }
+  return value;
+}
+
+/**
+ * Ідентифікатор config[key]: gameId, prizeId. Лише латиниця, цифри, "_" і "-" (03, крок 2.5):
+ * кирилична "а" виглядає як латинська, і в таблиці могли б бути два "однакові" призи
+ */
+export function identifierConfig(config: JsonObject, key: string): string {
+  const value = stringConfig(config, key);
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+    throw new InvalidConfigError(
+      `${key} must be 1 to 64 characters: letters A-Z, digits, "_" and "-"`,
+    );
+  }
+  return value;
+}
+
+/** Назва для людей config[key]: без керівних символів і половинок сурогатних пар (03, крок 2.5) */
+export function titleConfig(config: JsonObject, key: string): string {
+  const value = stringConfig(config, key);
+  if (!/^[^\p{Cc}\p{Cs}]{1,200}$/u.test(value)) {
+    throw new InvalidConfigError(
+      `${key} must be 1 to 200 characters without control characters`,
+    );
   }
   return value;
 }

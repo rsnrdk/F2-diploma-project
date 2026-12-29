@@ -41,6 +41,13 @@ const RAW_TABLE: JsonObject = {
   ],
 };
 
+const RAW_BINARY: JsonObject = {
+  gameId: 'coin',
+  gameType: 'binary',
+  adapterVersion: 1,
+  multiplier: 19800,
+};
+
 // Збережена таблиця з 03, кроки 4 і 6: хешовані поля + поля реєстру
 const STORED_TABLE: JsonObject = {
   ...prepareConfig(RAW_TABLE),
@@ -105,7 +112,7 @@ describe('parseModelConfig', () => {
 });
 
 describe('prepareConfig (03, кроки 2–3)', () => {
-  it('додає probability і expectedReturn до таблиці, решту полів зберігає', () => {
+  it('додає probability і expectedReturn до таблиці, перевірені поля зберігає', () => {
     const prepared = prepareConfig(RAW_TABLE);
     expect(prepared['gameId']).toBe('prizes_testname');
     expect(prepared['expectedReturn']).toBe(5.4);
@@ -127,12 +134,46 @@ describe('prepareConfig (03, кроки 2–3)', () => {
   });
 
   it('моделі без похідних полів повертаються як є', () => {
-    const raw: JsonObject = {
-      gameType: 'binary',
-      adapterVersion: 1,
-      multiplier: 19800,
-    };
-    expect(prepareConfig(raw)).toEqual(raw);
+    expect(prepareConfig(RAW_BINARY)).toEqual(RAW_BINARY);
+  });
+
+  it.each<[string, JsonObject]>([
+    // Для binary повернення ніхто не рахує: підпис PFaaS під ним був би оманою
+    ['expectedReturn', { ...RAW_BINARY, expectedReturn: 0.99 }],
+    ['platformId', { ...RAW_TABLE, platformId: 'platform_B' }],
+    ['version', { ...RAW_TABLE, version: 7 }],
+    ['table_hash', { ...RAW_TABLE, table_hash: 'c4a7' }],
+    ['margin', { ...RAW_TABLE, margin: 100 }], // поле іншого адаптера
+    [
+      'items.1.color',
+      {
+        ...RAW_TABLE,
+        items: (RAW_TABLE['items'] as JsonObject[]).map((item, i) =>
+          i === 1 ? { ...item, color: 'red' } : item,
+        ),
+      },
+    ],
+    [
+      'prizes.0.value',
+      {
+        gameId: 'draw',
+        gameType: 'shuffle',
+        adapterVersion: 1,
+        prizes: [{ rank: 1, prizeId: 'laptop', name: 'Ноутбук', value: 450 }],
+      },
+    ],
+  ])('невідоме поле %s – помилка з його назвою', (path, raw) => {
+    expect(() => prepareConfig(raw)).toThrow(
+      new InvalidConfigError(`unknown field ${path}`),
+    );
+  });
+
+  it.each([
+    [undefined, 'gameId must be a non-empty string'],
+    ['a/b', 'gameId must be 1 to 64 characters'],
+  ])('gameId %j відхиляється', (gameId, message) => {
+    const raw = { ...RAW_BINARY, gameId } as JsonObject;
+    expect(() => prepareConfig(raw)).toThrow(message);
   });
 
   it('невалідна конфігурація не готується', () => {

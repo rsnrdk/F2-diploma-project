@@ -164,6 +164,14 @@ describe('shuffleAdapter', () => {
       ],
       ['без prizeId', { prizes: [{ rank: 1, name: 'Ноутбук' }] }],
       ['без name', { prizes: [{ rank: 1, prizeId: 'laptop' }] }],
+      [
+        'кирилиця в prizeId',
+        { prizes: [{ rank: 1, prizeId: 'ноутбук', name: 'Ноутбук' }] },
+      ],
+      [
+        'керівний символ у name',
+        { prizes: [{ rank: 1, prizeId: 'laptop', name: 'a\tb' }] },
+      ],
     ])('відхиляє: %s', (_name, raw) => {
       expect(() => shuffleAdapter.parseConfig(raw)).toThrow(InvalidConfigError);
     });

@@ -1,18 +1,23 @@
 import type { INestApplication, Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
   ApiKeyEntity,
+  CertifiedKeyEntity,
   generateApiKey,
   hashApiKey,
   PlatformEntity,
+  toCertifiedKey,
 } from '@pfaas/core-db';
 import {
   type CoreTestDatabase,
   startCoreDatabase,
 } from '@pfaas/core-db/testing';
+import { canonicalHash, certificationPayload } from '@pfaas/crypto-core';
 import { startVault, type VaultTestServer } from '@pfaas/key-store/testing';
 import { GenericContainer, type StartedTestContainer } from 'testcontainers';
 import { AppModule } from '../app/app.module';
+import { configureHttp } from '../app/http-options';
 
 export interface CoreApiTestApp {
   readonly app: INestApplication;
@@ -27,7 +32,18 @@ export interface CoreApiTestApp {
     platformId: string,
     changes: Partial<PlatformEntity>,
   ): Promise<void>;
+  /** Створює ключ у Vault і сертифікує його так, як це робить onboarding-service */
+  certify(
+    platformId: string,
+    version: number,
+    changes?: Partial<CertifiedKeyEntity>,
+  ): Promise<void>;
   get(path: string, headers?: Record<string, string>): Promise<Response>;
+  post(
+    path: string,
+    body: unknown,
+    headers?: Record<string, string>,
+  ): Promise<Response>;
   put(
     path: string,
     body: unknown,
@@ -79,12 +95,21 @@ export async function startCoreApi(options: {
     imports: [AppModule],
     controllers: options.controllers,
   }).compile();
-  const app = moduleRef.createNestApplication();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  configureHttp(app);
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();
 
   const apiKeys = onboarding.getRepository(ApiKeyEntity);
   const keyHash = (apiKey: string) => hashApiKey(apiKey) as string;
+  const send =
+    (method: string) =>
+    (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      fetch(baseUrl + path, {
+        method,
+        headers: { 'content-type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
   return {
     app,
     database,
@@ -108,13 +133,38 @@ export async function startCoreApi(options: {
     async updatePlatform(platformId, changes) {
       await platforms.update({ platformId }, changes);
     },
+    async certify(platformId, version, changes) {
+      const keyId = `${platformId}_signing_key_v${version}`;
+      const path = `transit/keys/${keyId}`;
+      await vault.asRoot('POST', path, { type: 'ed25519' });
+      const { keys } = await vault.asRoot('GET', path);
+      const unsigned: CertifiedKeyEntity = {
+        keyId,
+        platformId,
+        keyVersion: version,
+        publicKey: Buffer.from(keys['1'].public_key, 'base64').toString('hex'),
+        issuedAt: new Date(Date.now() - 3_600_000),
+        validUntil: new Date(Date.now() + 3_600_000),
+        rootSignature: '',
+        revokedAt: null,
+        ...changes,
+      };
+      const hash = canonicalHash(
+        certificationPayload(toCertifiedKey(unsigned)),
+      );
+      const { signature } = await vault.asRoot(
+        'POST',
+        'transit/sign/root_signing_key',
+        { input: Buffer.from(hash).toString('base64') },
+      );
+      await onboarding.getRepository(CertifiedKeyEntity).insert({
+        ...unsigned,
+        rootSignature: signature.replace('vault:v1:', ''),
+      });
+    },
     get: (path, headers = {}) => fetch(baseUrl + path, { headers }),
-    put: (path, body, headers = {}) =>
-      fetch(baseUrl + path, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
+    post: send('POST'),
+    put: send('PUT'),
     async stop() {
       await app.close();
       await Promise.all([database.stop(), redis.stop(), vault.stop()]);

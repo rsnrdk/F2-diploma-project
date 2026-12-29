@@ -17,8 +17,12 @@ export type DbRole = 'core_owner' | 'core_api' | 'onboarding' | 'draws_app';
 export interface CoreTestDatabase {
   /** Параметри з'єднання – щоб під'єднати до бази цілий застосунок */
   connection(role: DbRole, database?: string): CoreDbConnection;
-  /** Нове з'єднання від імені ролі. Закриває його stop() */
-  connect(role: DbRole, database?: string): Promise<DataSource>;
+  /** Нове з'єднання від імені ролі. Закриває його stop(). Власникові відомі всі міграції або задані */
+  connect(
+    role: DbRole,
+    database?: string,
+    migrations?: typeof CORE_MIGRATIONS,
+  ): Promise<DataSource>;
   stop(): Promise<void>;
 }
 
@@ -63,10 +67,10 @@ export async function startCoreDatabase(): Promise<CoreTestDatabase> {
   let stopping: Promise<unknown> | undefined;
   return {
     connection,
-    async connect(role, database) {
+    async connect(role, database, migrations = CORE_MIGRATIONS) {
       const dataSource = new DataSource({
         ...coreDataSourceOptions(connection(role, database)),
-        migrations: role === 'core_owner' ? CORE_MIGRATIONS : [],
+        migrations: role === 'core_owner' ? migrations : [],
       });
       await dataSource.initialize();
       opened.push(dataSource);

@@ -1,13 +1,19 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger as NestjsPinoLogger } from 'nestjs-pino';
 import { AppModule } from './app/app.module';
+import { configureHttp } from './app/http-options';
 
 const DEFAULT_PORT = 3000;
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
 
   app.useLogger(app.get(NestjsPinoLogger));
+
+  configureHttp(app);
 
   app.enableShutdownHooks();
 

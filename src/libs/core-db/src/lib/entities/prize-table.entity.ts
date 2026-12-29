@@ -3,8 +3,8 @@ import { Column, Entity, PrimaryColumn } from 'typeorm';
 /**
  * Версія конфігурації моделі (03, 08). Рядки лише додаються і ніколи не змінюються.
  *
- * supersededAt і status не зберігаються, а обчислюються: supersededAt – це activeFrom
- * наступної версії, а scheduled стає active просто з плином часу
+ * supersededAt і status не зберігаються, а обчислюються: supersededAt – це найраніший
+ * activeFrom серед новіших версій, а scheduled стає active просто з плином часу
  */
 @Entity('prize_tables')
 export class PrizeTableEntity {

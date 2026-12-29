@@ -112,30 +112,46 @@ describe('Схема бази core', () => {
     expect(await tableNames()).toEqual(TABLES);
   });
 
-  it('скасування останньої міграції повертає схему точно до неї', async () => {
-    const schema = () =>
-      owner.query<object[]>(
-        `SELECT attname::text AS name, attacl::text AS grants, NULL AS rule
-           FROM pg_attribute
-          WHERE attrelid = 'platforms'::regclass AND attnum > 0 AND NOT attisdropped
-         UNION ALL
-         SELECT conname::text, NULL, pg_get_constraintdef(oid)
-           FROM pg_constraint WHERE conrelid = 'platforms'::regclass
-         ORDER BY 1`,
+  it('скасування кожної міграції повертає схему точно до неї', async () => {
+    const schema = async () =>
+      JSON.stringify(
+        await owner.query<object[]>(
+          `SELECT attrelid::regclass::text AS table, attname::text AS name, attacl::text AS rule
+             FROM pg_attribute JOIN pg_class ON attrelid = pg_class.oid
+            WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
+              AND attnum > 0 AND NOT attisdropped
+           UNION ALL
+           SELECT conrelid::regclass::text, conname::text, pg_get_constraintdef(oid)
+             FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+           UNION ALL
+           SELECT tablename::text, indexname::text, indexdef
+             FROM pg_indexes WHERE schemaname = 'public'
+           ORDER BY 1, 2, 3`,
+        ),
       );
-    const latest = await schema();
-    await owner.undoLastMigration({ transaction: 'each' });
-    const previous = await schema();
+    const undo = () => owner.undoLastMigration({ transaction: 'each' });
 
-    await owner.runMigrations({ transaction: 'each' });
-    expect(await schema()).toEqual(latest);
-    await owner.undoLastMigration({ transaction: 'each' });
-    expect(await schema()).toEqual(previous);
-    expect(JSON.stringify(previous)).not.toMatch(
-      /requests_per_second|ceiling|core_api/,
-    );
+    // Схема після кожної міграції, якщо застосовувати їх по одній
+    for (let i = 0; i < CORE_MIGRATIONS.length; i++) await undo();
+    const expected: string[] = [];
+    for (let count = 1; count <= CORE_MIGRATIONS.length; count++) {
+      const partial = await database.connect(
+        'core_owner',
+        'core',
+        CORE_MIGRATIONS.slice(0, count),
+      );
+      await partial.runMigrations({ transaction: 'each' });
+      expected.push(await schema());
+    }
+    expect(new Set(expected).size).toBe(CORE_MIGRATIONS.length);
 
-    // База, де платформи вже є: вони отримують значення за замовчуванням
+    for (const previous of expected.slice(0, -1).reverse()) {
+      await undo();
+      expect(await schema()).toBe(previous);
+    }
+
+    // Лишилася сама перша міграція. База, де платформи вже є: вони отримують
+    // значення за замовчуванням
     await owner.query(
       `INSERT INTO platforms (platform_id, name) VALUES ('platform_old', 'Old')`,
     );
@@ -352,15 +368,6 @@ describe('Схема бази core', () => {
         { ...prizeTable(v2), keyId: 'platform_B_signing_key_v1' },
       ],
       [
-        'prize_tables_active_from_unique',
-        'той самий activeFrom, що й у v1',
-        prizeTable({
-          ...v2,
-          registeredAt: '2026-09-17T09:00:00.000Z',
-          activeFrom: '2026-09-17T09:05:00.000Z',
-        }),
-      ],
-      [
         'prize_tables_activation_delay',
         'v2 вмикається на мілісекунду раніше, ніж через 5 хвилин',
         prizeTable({ ...v2, activeFrom: '2026-09-30T23:59:59.999Z' }),
@@ -440,6 +447,14 @@ describe('Схема бази core', () => {
 
       const repeated = await failureOf(tables.insert(prizeTable(v2)));
       expect(repeated.code).toBe('23505'); // unique_violation
+    });
+
+    it('v3 може мати той самий activeFrom, що й v2: так її виправляють (03, крок 7)', async () => {
+      await coreApi
+        .getRepository(PrizeTableEntity)
+        .insert(
+          prizeTable({ ...v2, version: 3, prizeTableId: 'prizes_testname_v3' }),
+        );
     });
   });
 

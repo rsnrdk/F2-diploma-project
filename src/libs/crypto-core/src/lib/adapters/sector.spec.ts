@@ -157,6 +157,13 @@ describe('sectorAdapter', () => {
       ['payoutBase > sectors', { payoutBase: 38 }],
       ['порожні allowedSelectionSizes', { allowedSelectionSizes: [] }],
       ['allowedSelectionSizes не масив', { allowedSelectionSizes: 1 }],
+      [
+        '1001 розмір',
+        {
+          sectors: 5000,
+          allowedSelectionSizes: Array.from({ length: 1001 }, (_, i) => i + 1),
+        },
+      ],
       ['розмір 0', { allowedSelectionSizes: [0, 1] }],
       ['розмір = sectors', { allowedSelectionSizes: [1, 37] }],
       ['розміри не за зростанням', { allowedSelectionSizes: [2, 1] }],
