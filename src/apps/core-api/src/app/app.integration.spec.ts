@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { generateApiKey, hashApiKey } from '@pfaas/core-db';
+import { Registry } from '@prometheus-io/client';
 import {
   type CoreApiTestApp,
   startCoreApi,
@@ -181,6 +182,25 @@ describe('core-api зі справжньою базою', () => {
     it('@PlatformId() на ньому – помилка 500, а не порожня платформа', async () => {
       expect((await get('/test/misused')).status).toBe(500);
     });
+  });
+
+  it('метрики (11 §9): запити, Vault і пул бази; на порту API їх немає', async () => {
+    const valid = `Bearer ${await issue('platform_A')}`;
+    await get('/test/platform', valid);
+    await get('/test/platform');
+    const metrics = await core.app.get(Registry).metrics();
+
+    for (const [name, labels] of [
+      ['http_request', 'method="GET",route="/test/platform",status="200"'],
+      ['http_request', 'method="GET",route="/test/platform",status="401"'],
+      ['vault_request', 'operation="auth/approle",status="200"'],
+    ]) {
+      expect(metrics).toContain(`${name}_duration_seconds_count{${labels}} `);
+    }
+    expect(metrics).toMatch(/^db_pool_max_connections 10$/m);
+    for (const path of ['/metrics', '/METRICS', '/metrics/']) {
+      expect((await get(path, valid)).status).toBe(404);
+    }
   });
 
   // Останнім: зупиняє базу

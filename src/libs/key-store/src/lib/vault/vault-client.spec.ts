@@ -6,6 +6,7 @@ import { inspect } from 'node:util';
 import { Logger } from '@nestjs/common';
 import { sha256Utf8 } from '@pfaas/crypto-core';
 import { SERVER_SEED } from '@pfaas/test-vectors';
+import { Registry } from '@prometheus-io/client';
 import { KeyStoreUnavailableError } from '../errors';
 import { VaultClient } from './vault-client';
 import { VaultKeyStore } from './vault-key-store';
@@ -63,6 +64,7 @@ describe('VaultClient', () => {
   let calls: string[];
   let handlers: Record<string, Handler>;
   let warn: jest.SpyInstance;
+  let registry: Registry;
   const clients: VaultClient[] = [];
 
   const count = (call: string) => calls.filter((c) => c === call).length;
@@ -81,12 +83,11 @@ describe('VaultClient', () => {
   };
 
   const createClient = (timeoutMs = 2000) => {
-    const client = new VaultClient({
-      address,
-      roleId: 'role',
-      secretId: 'top-secret-id',
-      timeoutMs,
-    });
+    registry = new Registry();
+    const client = new VaultClient(
+      { address, roleId: 'role', secretId: 'top-secret-id', timeoutMs },
+      registry,
+    );
     clients.push(client);
     return client;
   };
@@ -524,6 +525,52 @@ describe('VaultClient', () => {
       expect(inspect(client, { depth: null, showHidden: true })).not.toMatch(
         /top-secret-id|token-1/,
       );
+    });
+  });
+
+  describe('метрики (11 §9)', () => {
+    /** operation status → скільки запитів */
+    const measured = async () => {
+      const text = await registry.metrics();
+      return [
+        ...text.matchAll(
+          /^vault_request_duration_seconds_count\{operation="(.+)",status="(.+)"\} (\d+)$/gm,
+        ),
+      ].map(([, operation, status, count]) => [operation, status, count]);
+    };
+
+    it('рахує запити за операцією і кодом, без назв ключів', async () => {
+      const client = createClient();
+      handlers['POST transit/sign/platform_B_signing_key_v1'] = () => ({});
+      await sign(client);
+      await client.request('POST', 'transit/sign/platform_B_signing_key_v1');
+      await client.request('GET', 'transit/keys/platform_ghost');
+      await client.isHealthy();
+
+      expect(await measured()).toEqual([
+        ['auth/approle', '200', '1'],
+        ['transit/sign', '200', '2'],
+        ['transit/keys', '404', '1'],
+        ['sys/health', '200', '1'],
+      ]);
+    });
+
+    it('відмову теж рахує, з причиною замість коду', async () => {
+      const client = createClient(100);
+      await client.connect();
+      handlers[SIGN] = () => 'silence';
+      await expect(sign(client)).rejects.toThrow('timeout');
+      handlers[SIGN] = () => ({ text: '{' });
+      await expect(sign(client)).rejects.toThrow('unexpected response');
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      await expect(sign(client)).rejects.toThrow('ECONNREFUSED');
+
+      expect((await measured()).slice(1)).toEqual([
+        ['transit/sign', 'timeout', '1'],
+        ['transit/sign', 'unexpected response', '1'],
+        ['transit/sign', 'ECONNREFUSED', '1'],
+      ]);
     });
   });
 

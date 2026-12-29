@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Logger } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
   decodeBase64,
@@ -8,6 +8,7 @@ import {
   verifyHash,
 } from '@pfaas/crypto-core';
 import { SERVER_SEED } from '@pfaas/test-vectors';
+import { Registry } from '@prometheus-io/client';
 import {
   describeKeyStoreContract,
   type KeyStoreUnderTest,
@@ -35,7 +36,10 @@ let onboarding: VaultKeyStore;
 const clients: VaultClient[] = [];
 
 async function connectAs(service: VaultService): Promise<VaultKeyStore> {
-  const client = new VaultClient(await vault.configFor(service));
+  const client = new VaultClient(
+    await vault.configFor(service),
+    new Registry(),
+  );
   clients.push(client);
   await client.connect();
   return new VaultKeyStore(client);
@@ -183,11 +187,19 @@ describe('Vault Transit', () => {
   });
 });
 
+/** Замість MetricsModule: той вимагає ще й бази */
+@Global()
+@Module({
+  providers: [{ provide: Registry, useFactory: () => new Registry() }],
+  exports: [Registry],
+})
+class RegistryModule {}
+
 describe('VaultModule', () => {
   const start = async (service: VaultService) => {
     Object.assign(process.env, await vault.envFor(service));
     return Test.createTestingModule({
-      imports: [VaultModule.forRoot(service)],
+      imports: [RegistryModule, VaultModule.forRoot(service)],
     }).compile();
   };
 

@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { coreDataSourceOptions, coreDbConnectionFromEnv } from '@pfaas/core-db';
 import { VaultModule } from '@pfaas/key-store';
 import { createPinoHttpOptions } from '@pfaas/logging';
+import { MetricsModule } from '@pfaas/metrics';
 import { LoggerModule } from 'nestjs-pino';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { AuthModule } from './auth/auth.module';
@@ -22,6 +23,7 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
       useFactory: () =>
         coreDataSourceOptions(coreDbConnectionFromEnv('core_api', 'core-api')),
     }),
+    MetricsModule,
     VaultModule.forRoot('core-api'),
     AuthModule,
     RateLimitModule,

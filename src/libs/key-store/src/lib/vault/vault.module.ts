@@ -1,5 +1,6 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { Registry } from '@prometheus-io/client';
 import {
   KeyProvisioningPort,
   KeyStoreHealth,
@@ -19,6 +20,7 @@ const PORTS = {
 
 /**
  * Сховище ключів для сервісу: VaultModule.forRoot('core-api') в AppModule.
+ * Registry для метрик дає MetricsModule.
  *
  * Назовні – лише порти. Порт, на який у сервісу немає прав, він не зможе навіть попросити
  * в DI: помилка буде на старті, а не 403 від Vault посеред запиту
@@ -33,8 +35,12 @@ export class VaultModule {
       providers: [
         {
           provide: VaultClient,
-          useFactory: async () => {
-            const client = new VaultClient(vaultConfigFromEnv(service));
+          inject: [Registry],
+          useFactory: async (registry: Registry) => {
+            const client = new VaultClient(
+              vaultConfigFromEnv(service),
+              registry,
+            );
             await client.connect();
             return client;
           },

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { sha256Utf8 } from '@pfaas/crypto-core';
 import { SERVER_SEED } from '@pfaas/test-vectors';
+import { Registry } from '@prometheus-io/client';
 import { startVault, type VaultTestServer } from '../../testing/vault-server';
 import { VaultClient } from './vault-client';
 import { type VaultConfig, type VaultService } from './vault-config';
@@ -14,7 +15,10 @@ let vault: VaultTestServer;
 const clients: VaultClient[] = [];
 
 async function connect(service: VaultService): Promise<VaultClient> {
-  const client = new VaultClient(await vault.configFor(service));
+  const client = new VaultClient(
+    await vault.configFor(service),
+    new Registry(),
+  );
   clients.push(client);
   await client.connect();
   return client;
@@ -190,7 +194,7 @@ describe('infra/vault', () => {
       await connect('onboarding-service'),
     ).createSigningKey(KEY);
     const config = await vault.configFor('core-api');
-    const client = new VaultClient(config);
+    const client = new VaultClient(config, new Registry());
     clients.push(client);
     const coreApi = new VaultKeyStore(client);
     await coreApi.signBatch(KEY, ['a', 'b', 'c'].map(sha256Utf8));

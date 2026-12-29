@@ -1,4 +1,5 @@
 import { Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Histogram, type Registry } from '@prometheus-io/client';
 import { KeyStoreUnavailableError } from '../errors';
 import { type VaultConfig } from './vault-config';
 
@@ -52,6 +53,7 @@ export class VaultClient implements OnApplicationShutdown {
 
   // # – справжня приватність JavaScript: secret_id і токена не видно в console.log
   readonly #config: VaultConfig;
+  readonly #duration: Histogram<'operation' | 'status'>;
   #token: Token | undefined;
   #loginInProgress: Promise<Token> | undefined;
   #loginPausedUntil = 0;
@@ -60,8 +62,16 @@ export class VaultClient implements OnApplicationShutdown {
   #timer: NodeJS.Timeout | undefined;
   #stopped = false;
 
-  constructor(config: VaultConfig) {
+  constructor(config: VaultConfig, registry: Registry) {
     this.#config = config;
+    // Окремо від тривалості запитів: видно, хто повільний – Vault чи ми (11 §9)
+    this.#duration = new Histogram({
+      name: 'vault_request_duration_seconds',
+      help: 'Vault request duration by operation and status code or failure reason',
+      labelNames: ['operation', 'status'],
+      buckets: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2],
+      registers: [registry],
+    });
   }
 
   /**
@@ -244,6 +254,9 @@ export class VaultClient implements OnApplicationShutdown {
     options: { body?: object; token?: Token; signal: AbortSignal },
   ): Promise<VaultReply> {
     const { body, token, signal } = options;
+    const stopTimer = this.#duration.startTimer({
+      operation: operationOf(path),
+    });
     try {
       const response = await fetch(`${this.#config.address}/v1/${path}`, {
         method,
@@ -255,6 +268,7 @@ export class VaultClient implements OnApplicationShutdown {
       });
       const text = await response.text();
       const { data, errors, auth } = text === '' ? {} : JSON.parse(text);
+      stopTimer({ status: response.status });
       return {
         status: response.status,
         data: data ?? {},
@@ -262,11 +276,21 @@ export class VaultClient implements OnApplicationShutdown {
         auth: auth ?? undefined,
       };
     } catch (error) {
+      const reason = failureReason(error);
+      stopTimer({ status: reason });
       throw new KeyStoreUnavailableError(
-        `Vault ${method} ${path} failed: ${failureReason(error)}`,
+        `Vault ${method} ${path} failed: ${reason}`,
       );
     }
   }
+}
+
+/**
+ * transit/sign/platform_A_signing_key_v1 → transit/sign. Назви ключа в мітці немає: інакше
+ * метрик було б стільки, скільки ключів
+ */
+function operationOf(path: string): string {
+  return path.split(/[/?]/, 2).join('/');
 }
 
 /**

@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { coreDataSourceOptions, coreDbConnectionFromEnv } from '@pfaas/core-db';
 import { VaultModule } from '@pfaas/key-store';
 import { createPinoHttpOptions } from '@pfaas/logging';
+import { MetricsModule } from '@pfaas/metrics';
 import { LoggerModule } from 'nestjs-pino';
 import { AdminGuard } from './access/admin.guard';
 import { ApiKeysModule } from './api-keys/api-keys.module';
@@ -24,6 +25,7 @@ import { SigningKeysModule } from './signing-keys/signing-keys.module';
           coreDbConnectionFromEnv('onboarding', 'onboarding-service'),
         ),
     }),
+    MetricsModule,
     VaultModule.forRoot('onboarding-service'),
     PlatformsModule,
     SigningKeysModule,

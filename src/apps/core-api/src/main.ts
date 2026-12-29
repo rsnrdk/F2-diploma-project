@@ -1,11 +1,14 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { MetricsServer } from '@pfaas/metrics';
 import { Logger as NestjsPinoLogger } from 'nestjs-pino';
 import { AppModule } from './app/app.module';
 import { configureHttp } from './app/http-options';
 
 const DEFAULT_PORT = 3000;
+const DEFAULT_METRICS_PORT = 4000; // порт застосунку + 1000
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
@@ -19,6 +22,9 @@ async function bootstrap() {
 
   const port = Number(process.env.CORE_API_PORT || DEFAULT_PORT);
   await app.listen(port);
+  await app
+    .get(MetricsServer)
+    .listen(Number(process.env.CORE_API_METRICS_PORT || DEFAULT_METRICS_PORT));
 
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {

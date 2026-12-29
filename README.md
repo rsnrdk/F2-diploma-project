@@ -41,6 +41,7 @@ src/                 Nx-монорепозиторій – увесь код
 | `draws-domain`   | Логіка розіграшів: учасники, дерево Меркла, drand                            |
 | `test-vectors`   | Еталонні вектори з документації                                              |
 | `logging`        | Налаштування pino: JSON-логи, приховування секретів, `X-Request-Id`          |
+| `metrics`        | Метрики Prometheus на окремому порту: запити, пул бази, стан процесу         |
 
 ## Що потрібно
 
@@ -162,6 +163,35 @@ npx nx run core-migrate:run
 Платформами керує `onboarding-service`. Він слухає лише `127.0.0.1:3001`, nginx його не проксує, а
 кожен запит вимагає `Authorization: Bearer <ONBOARDING_ADMIN_TOKEN>`.
 
+Найзручніше – командами `pt-admin`. Сервіс має бути запущений (`npx nx serve onboarding-service`), а
+програму треба один раз зібрати, і ще раз після зміни її коду:
+
+```sh
+npx nx build pt-admin
+node dist/tools/pt-admin/main.js onboard platform_demo --name "Демо"
+```
+
+`onboard` створює платформу, її ключ підпису й API-ключ, який показує лише раз. Повторний запуск
+безпечний: зроблене він пропускає.
+
+| Команда                                         | Що робить                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------- |
+| `platforms list`                                | Усі платформи, їхня політика й межі                           |
+| `platforms limits platform_demo --max-rolls 50` | Змінити межі (ще `--max-age`, `--rps`), решта лишається       |
+| `signing-keys list platform_demo`               | Ключі підпису і скільки днів їм лишилося                      |
+| `signing-keys certify platform_demo 2`          | Ротація: видати ключ наступної версії                         |
+| `signing-keys revoke platform_demo 1`           | Відкликати ключ. Без `--yes` лише покаже наслідки             |
+| `api-keys issue platform_demo --label "main"`   | Видати ще один API-ключ. `api-keys list`, `revoke` – так само |
+| `--help`                                        | Усі команди                                                   |
+
+- `--json` у будь-якій команді дає повну відповідь для скриптів. Код виходу: `0` – зроблено, `1` –
+  сервіс відмовив, `2` – команду набрано неправильно або не підтверджено.
+- Не запускайте через `npx nx run`: Nx зберігає надруковане на диску, а тут друкується API-ключ.
+- Токен береться з `ONBOARDING_ADMIN_TOKEN` (локально – з `infra/compose/.env`), інша адреса сервісу –
+  з `ONBOARDING_URL`.
+
+Самі маршрути, якими користується `pt-admin`:
+
 | Маршрут                                             | Що робить                                                            |
 | --------------------------------------------------- | -------------------------------------------------------------------- |
 | `POST /platforms`                                   | Створити платформу: `{ "platformId": "platform_demo", "name": "…" }` |
@@ -248,20 +278,23 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 
 Змінні для застосунків (у `src/.env` або в оточенні):
 
-| Змінна                                         | За замовчуванням                | Опис                                                            |
-| ---------------------------------------------- | ------------------------------- | --------------------------------------------------------------- |
-| `CORE_API_PORT`                                | `3000`                          | Порт `core-api`                                                 |
-| `ONBOARDING_SERVICE_PORT`                      | `3001`                          | Порт `onboarding-service`                                       |
-| `ONBOARDING_SERVICE_HOST`                      | `127.0.0.1`                     | Адреса, яку він слухає. `0.0.0.0` – лише в закритій мережі      |
-| `DRAWS_API_PORT`                               | `3100`                          | Порт `draws-api`                                                |
-| `DRAWS_WORKER_PORT`                            | `3101`                          | Порт `draws-worker`                                             |
-| `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core`     | База ядра. Паролі ролей – в `infra/compose/.env`                |
-| `VAULT_ADDR`, `VAULT_TIMEOUT_MS`               | `http://127.0.0.1:8200`, `2000` | Vault. Облікові дані сервісів – в `infra/compose/.env`          |
-| `CORE_REDIS_HOST`, `CORE_REDIS_PORT`           | `127.0.0.1`, `6379`             | `redis-core`: лічильники запитів                                |
-| `RATE_LIMIT_PUBLIC_PER_MINUTE`                 | `60`                            | Запитів за хвилину на IP, публічні маршрути                     |
-| `RATE_LIMIT_BAD_KEY_PER_MINUTE`                | `20`                            | Запитів за хвилину на IP з неправильним API-ключем              |
-| `TRUSTED_PROXIES`                              | `loopback`                      | Адреси проксі, яким `core-api` вірить у `X-Forwarded-For`       |
-| `LOG_LEVEL`                                    | `info`                          | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent` |
+| Змінна                                         | За замовчуванням                | Опис                                                                  |
+| ---------------------------------------------- | ------------------------------- | --------------------------------------------------------------------- |
+| `CORE_API_PORT`                                | `3000`                          | Порт `core-api`                                                       |
+| `ONBOARDING_SERVICE_PORT`                      | `3001`                          | Порт `onboarding-service`                                             |
+| `ONBOARDING_SERVICE_HOST`                      | `127.0.0.1`                     | Адреса, яку він слухає. `0.0.0.0` – лише в закритій мережі            |
+| `CORE_API_METRICS_PORT`                        | `4000`                          | Порт метрик `core-api`                                                |
+| `ONBOARDING_SERVICE_METRICS_PORT`              | `4001`                          | Порт метрик `onboarding-service`                                      |
+| `METRICS_HOST`                                 | `127.0.0.1`                     | Адреса, яку слухають порти метрик. `0.0.0.0` – лише в закритій мережі |
+| `DRAWS_API_PORT`                               | `3100`                          | Порт `draws-api`                                                      |
+| `DRAWS_WORKER_PORT`                            | `3101`                          | Порт `draws-worker`                                                   |
+| `CORE_DB_HOST`, `CORE_DB_PORT`, `CORE_DB_NAME` | `127.0.0.1`, `5433`, `core`     | База ядра. Паролі ролей – в `infra/compose/.env`                      |
+| `VAULT_ADDR`, `VAULT_TIMEOUT_MS`               | `http://127.0.0.1:8200`, `2000` | Vault. Облікові дані сервісів – в `infra/compose/.env`                |
+| `CORE_REDIS_HOST`, `CORE_REDIS_PORT`           | `127.0.0.1`, `6379`             | `redis-core`: лічильники запитів                                      |
+| `RATE_LIMIT_PUBLIC_PER_MINUTE`                 | `60`                            | Запитів за хвилину на IP, публічні маршрути                           |
+| `RATE_LIMIT_BAD_KEY_PER_MINUTE`                | `20`                            | Запитів за хвилину на IP з неправильним API-ключем                    |
+| `TRUSTED_PROXIES`                              | `loopback`                      | Адреси проксі, яким `core-api` вірить у `X-Forwarded-For`             |
+| `LOG_LEVEL`                                    | `info`                          | `trace`, `debug`, `info`, `warn`, `error`, `fatal` або `silent`       |
 
 ### Логи
 
@@ -274,6 +307,37 @@ npx nx serve core-api           # так само onboarding-service, draws-api,
 
 ```sh
 npx nx serve core-api | npx pino-pretty
+```
+
+### Метрики
+
+`core-api` і `onboarding-service` віддають метрики Prometheus на окремих портах, які nginx не проксує:
+
+```sh
+curl http://127.0.0.1:4000/metrics      # core-api
+curl http://127.0.0.1:4001/metrics      # onboarding-service
+```
+
+| Метрика                                                          | Що показує                                                              |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `http_request_duration_seconds{method,route,status}`             | Тривалість і кількість запитів. `499` – клієнт не дочекався відповіді   |
+| `vault_request_duration_seconds{operation,status}`               | Те саме для викликів Vault. Немає відповіді – у `status` причина        |
+| `db_pool_used_connections`, `db_pool_max_connections`            | Скільки з'єднань із базою зайнято і скільки їх може бути                |
+| `db_pool_waiting_requests`                                       | Скільки запитів чекає на вільне з'єднання                               |
+| `signing_certificate_valid_until_timestamp_seconds{platform_id}` | До якого часу платформа може підписувати. `0` – усі її ключі відкликано |
+| `process_…`, `nodejs_…`                                          | Процесор, пам'ять, затримка event loop                                  |
+
+Приклади запитів до Prometheus:
+
+```promql
+# скільки днів лишилося найновішому сертифікату; тривога – менше 30
+(signing_certificate_valid_until_timestamp_seconds - time()) / 86400
+
+# p95 за маршрутами
+histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))
+
+# частка відповідей 5xx
+sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(http_request_duration_seconds_count[5m]))
 ```
 
 ## Тести й перевірки
